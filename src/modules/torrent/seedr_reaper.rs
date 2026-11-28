@@ -80,7 +80,12 @@ pub fn reap_untracked_cloud_with(tracked: &HashSet<String>) -> Option<Vec<String
         if tracked.contains(&base_key(&name)) {
             continue;
         }
-        if super::seedr::run_seedr_delete(id).is_ok() {
+        let res = if list.torrents.iter().any(|t| t.id == id) {
+            super::seedr_eviction::delete_cloud_torrent(id)
+        } else {
+            super::seedr::run_seedr_delete(id)
+        };
+        if res.is_ok() {
             removed.push(name);
         }
     }

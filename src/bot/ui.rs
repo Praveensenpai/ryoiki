@@ -270,6 +270,10 @@ pub fn render_maintenance_view() -> (String, InlineKeyboardMarkup) {
         ("🔄 SYNC", "refresh Jellyfin and cloud"),
         ("🔇 DUBSTRIP", "process queued audio removals"),
         ("🔍 AUDIT", "verify installed CLI tools"),
+        (
+            "🧟 ZOMBIE SWEEP",
+            "delete incomplete orphans from ~/torrents/incomplete",
+        ),
     ];
     let rows: Vec<String> = entries
         .iter()

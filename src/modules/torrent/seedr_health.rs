@@ -60,6 +60,9 @@ fn record_active_health_locked(config: &TelegramConfig) {
 /// Reads only local task JSON, so the watchdog never triggers a network probe.
 fn download_speed_for(name: &str) -> Option<u64> {
     let target = seedr_tasks::normalize(name);
+    if target.is_empty() {
+        return None;
+    }
     let target_title = seedr_tasks::normalize(
         &crate::modules::media::heuristic::classify_media_heuristic(name).title,
     );
@@ -68,6 +71,9 @@ fn download_speed_for(name: &str) -> Option<u64> {
         .map(|(_, task)| task)
         .find(|task| {
             let candidate = seedr_tasks::normalize(&task.file_name);
+            if candidate.is_empty() {
+                return false;
+            }
             let cand_title = seedr_tasks::normalize(
                 &crate::modules::media::heuristic::classify_media_heuristic(&task.file_name).title,
             );

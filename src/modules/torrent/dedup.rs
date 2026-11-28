@@ -34,22 +34,33 @@ pub fn parse_magnet(target: &str) -> (Option<String>, Option<String>) {
         super::seedr::extract_btih_hash(trimmed)
     };
 
-    let dn = if let Some(idx) = trimmed.find("dn=") {
-        let sub = &trimmed[idx + 3..];
-        let end = sub.find('&').unwrap_or(sub.len());
-        let raw = &sub[..end];
-        Some(url_decode(raw))
-    } else if !trimmed.starts_with("magnet:")
-        && Path::new(trimmed)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("mkv") || ext.eq_ignore_ascii_case("mp4"))
-    {
-        Some(trimmed.to_string())
-    } else {
-        None
-    };
+    let dn = extract_dn_param(trimmed).or_else(|| {
+        if !trimmed.starts_with("magnet:")
+            && Path::new(trimmed).extension().is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("mkv") || ext.eq_ignore_ascii_case("mp4")
+            })
+        {
+            Some(trimmed.to_string())
+        } else {
+            None
+        }
+    });
 
     (hash, dn)
+}
+
+/// Extracts and URL-decodes a non-empty `dn=` query parameter from a magnet URI.
+fn extract_dn_param(magnet: &str) -> Option<String> {
+    let query = magnet.split_once('?')?.1;
+    for pair in query.split('&') {
+        if let Some(raw) = pair.strip_prefix("dn=") {
+            let decoded = url_decode(raw).trim().to_string();
+            if !decoded.is_empty() {
+                return Some(decoded);
+            }
+        }
+    }
+    None
 }
 
 fn url_decode(s: &str) -> String {

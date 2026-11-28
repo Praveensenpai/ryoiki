@@ -46,6 +46,86 @@ pub(crate) fn free_space_for_with(tracked: &HashSet<String>, required: u64) -> O
     seedr_tasks::seedr_available_bytes()
 }
 
+/// Terminates active `seedr-dl` workers and deletes every item in Seedr cloud.
+///
+/// Used by explicit priority preemption so stuck/orphaned downloads cannot
+/// block a user-prioritized magnet.
+pub(crate) fn clear_all_cloud_items() -> Result<Vec<String>, String> {
+    seedr_tasks::kill_active_workers();
+    let list = seedr_tasks::fetch_live_list()
+        .ok_or_else(|| "Seedr cloud unreachable; could not clear existing items".to_string())?;
+
+    let mut removed = Vec::new();
+    let mut errors = Vec::new();
+    let all_items = list
+        .torrents
+        .iter()
+        .map(|t| (t.id, t.name.clone()))
+        .chain(list.folders.iter().map(|f| (f.id, f.name.clone())))
+        .chain(list.files.iter().map(|f| (f.id, f.name.clone())));
+
+    for (id, name) in all_items {
+        let res = if list.torrents.iter().any(|t| t.id == id) {
+            delete_cloud_torrent(id)
+        } else {
+            seedr::run_seedr_delete(id)
+        };
+        match res {
+            Ok(()) => removed.push(name),
+            Err(e) => errors.push(format!("{name}: {e}")),
+        }
+    }
+
+    if !errors.is_empty() {
+        return Err(errors.join("; "));
+    }
+    Ok(removed)
+}
+
+/// Deletes an active or caching torrent directly via Seedr's OAuth API.
+///
+/// `seedr-dl delete` only removes folders/files and silently leaves `torrents`
+/// entries intact, so torrent-type items must use `func=delete` with
+/// `type: "torrent"`.
+pub(crate) fn delete_cloud_torrent(id: u64) -> Result<(), String> {
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
+    let auth_path = Path::new(&home).join(".config/seedr-dl/auth.json");
+    let raw = std::fs::read_to_string(&auth_path)
+        .map_err(|e| format!("Failed to read seedr-dl auth.json: {e}"))?;
+    let parsed: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|e| format!("Invalid seedr-dl auth.json: {e}"))?;
+    let token = parsed["access_token"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "Missing access_token in seedr-dl auth.json".to_string())?;
+
+    let delete_arr = serde_json::json!([{ "type": "torrent", "id": id.to_string() }]).to_string();
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| format!("HTTP client error: {e}"))?;
+    let resp = client
+        .post("https://www.seedr.cc/oauth_test/resource.php")
+        .form(&[
+            ("access_token", token),
+            ("func", "delete"),
+            ("delete_arr", delete_arr.as_str()),
+        ])
+        .send()
+        .map_err(|e| format!("Seedr API delete failed: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("Seedr API returned HTTP {}", resp.status()));
+    }
+    let body: serde_json::Value = resp
+        .json()
+        .map_err(|e| format!("Invalid Seedr API response: {e}"))?;
+    if body["result"].as_bool() == Some(true) || body["success"].as_bool() == Some(true) {
+        Ok(())
+    } else {
+        Err(format!("Seedr API rejected torrent delete: {body}"))
+    }
+}
+
 /// One cloud item chosen for eviction.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct EvictionTarget {

@@ -1,12 +1,40 @@
 //! Seedr single-slot scheduling: queue promotion, space guard, and race resolution.
 
-use std::path::{Path, PathBuf};
+mod preempt;
+
+#[cfg(test)]
+pub(crate) use preempt::demote_active_for_priority;
+pub(crate) use preempt::{cancel_seedr_item, delete_seedr_cloud};
+pub use preempt::{preempt_and_start, PreemptOutcome};
 
 use super::api;
 use super::queue::{self, QueueEntry, QueuePolicy, QueueState};
 use super::seedr;
 use crate::notify::config::TelegramConfig;
 
+/// Maximum torrent size eligible for Seedr, capped by both config and account limit.
+#[must_use]
+pub(crate) fn hard_cap_bytes(config: &TelegramConfig, space_max: Option<u64>) -> u64 {
+    let max_cfg = config.seedr_max_torrent_mb.saturating_mul(1_048_576);
+    space_max.map_or(max_cfg, |max| max.min(max_cfg))
+}
+
+/// Fills in a missing or hash-only queue entry name from qBittorrent metadata.
+pub(crate) fn enrich_entry_name(entry: &mut QueueEntry, qb_url: &str) -> bool {
+    let needs_name = entry.name.trim().is_empty() || entry.name.eq_ignore_ascii_case(&entry.hash);
+    if !needs_name {
+        return false;
+    }
+    let Some(info) = api::get_torrent_info(&entry.hash, qb_url) else {
+        return false;
+    };
+    let resolved = info.name.trim();
+    if resolved.is_empty() {
+        return false;
+    }
+    entry.name = resolved.to_string();
+    true
+}
 /// Result of submitting a magnet to the Seedr pipeline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SubmitOutcome {
@@ -14,14 +42,6 @@ pub enum SubmitOutcome {
     Queued(usize),
     Duplicate,
     FailedStart,
-}
-
-/// Result of promoting a queued magnet to immediate Seedr priority.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PreemptOutcome {
-    Started { preempted: Option<String> },
-    MovedToFront,
-    NotQueued,
 }
 
 /// Decision produced by [`pick_promotion`].
@@ -103,9 +123,16 @@ fn submit_locked(hash: &str, magnet: &str, name: &str, config: &TelegramConfig) 
     }
 
     if !q.has_active() {
-        let space_tight = seedr::extract_magnet_size(magnet).is_some_and(|needed| {
-            super::seedr_tasks::seedr_available_bytes().is_some_and(|free| free < needed)
-        });
+        let space_snap = super::seedr_tasks::seedr_space_snapshot();
+        if let Some(needed) = seedr::extract_magnet_size(magnet) {
+            if needed > hard_cap_bytes(config, space_snap.map(|(_, max)| max)) {
+                q.remove(hash);
+                let _ = queue::save(&q);
+                return SubmitOutcome::FailedStart;
+            }
+        }
+        let space_tight = seedr::extract_magnet_size(magnet)
+            .is_some_and(|needed| space_snap.is_some_and(|(free, _)| free < needed));
         if !space_tight {
             if start_entry_now(&mut q, hash, magnet, config) {
                 return SubmitOutcome::Started;
@@ -181,30 +208,52 @@ pub(crate) fn promote_next_locked(config: &TelegramConfig) -> Option<String> {
         }
     }
 
-    let Promotion::Start(candidate) = pick_promotion(&q.entries, policy, None, None) else {
-        return None;
-    };
-    let needed = api::get_torrent_size(&candidate, &config.qbittorrent_url);
-    let free = super::seedr_tasks::seedr_available_bytes();
-
-    match pick_promotion(&q.entries, policy, free, needed) {
-        Promotion::Start(hash) => start_entry(&mut q, &hash, config),
-        Promotion::SpaceBlocked { name, needed, free } => {
-            // Try to free the quota from completed items before declaring the
-            // slot blocked. Items still caching in Seedr are left alone.
-            let freed = super::seedr_eviction::free_space_for_with(&tracked, needed);
-            if freed.is_some_and(|bytes| bytes >= needed) {
-                if let Promotion::Start(hash) =
-                    pick_promotion(&q.entries, policy, freed, Some(needed))
-                {
-                    return start_entry(&mut q, &hash, config);
-                }
+    loop {
+        let Promotion::Start(candidate) = pick_promotion(&q.entries, policy, None, None) else {
+            return None;
+        };
+        if let Some(slot) = q.entries.iter_mut().find(|e| e.hash == candidate) {
+            if enrich_entry_name(slot, &config.qbittorrent_url) {
+                let _ = queue::save(&q);
             }
-            let remaining = freed.unwrap_or(free);
-            notify_space_blocked(&name, needed, remaining);
-            None
         }
-        Promotion::Idle => None,
+
+        let needed = api::get_torrent_size(&candidate, &config.qbittorrent_url);
+        let snap = super::seedr_tasks::seedr_space_snapshot();
+        let cap = hard_cap_bytes(config, snap.map(|(_, max)| max));
+
+        if let Some(bytes) = needed {
+            if bytes > cap {
+                let name = q
+                    .entries
+                    .iter()
+                    .find(|e| e.hash == candidate)
+                    .map_or_else(|| candidate.clone(), |e| e.name.clone());
+                q.remove(&candidate);
+                let _ = queue::save(&q);
+                notify_too_large(&name, bytes, cap);
+                continue;
+            }
+        }
+
+        let free = snap.map(|(avail, _)| avail);
+        return match pick_promotion(&q.entries, policy, free, needed) {
+            Promotion::Start(hash) => start_entry(&mut q, &hash, config),
+            Promotion::SpaceBlocked { name, needed, free } => {
+                let freed = super::seedr_eviction::free_space_for_with(&tracked, needed);
+                if freed.is_some_and(|bytes| bytes >= needed) {
+                    if let Promotion::Start(hash) =
+                        pick_promotion(&q.entries, policy, freed, Some(needed))
+                    {
+                        return start_entry(&mut q, &hash, config);
+                    }
+                }
+                let remaining = freed.unwrap_or(free);
+                notify_space_blocked(&name, needed, remaining);
+                None
+            }
+            Promotion::Idle => None,
+        };
     }
 }
 
@@ -246,46 +295,6 @@ pub fn handle_qb_completion(hash: &str, config: &TelegramConfig) {
     });
 }
 
-/// Demotes the currently active entry back to the front of the waiting queue.
-pub(crate) fn demote_active_for_priority(q: &mut queue::SeedrQueue) -> Option<QueueEntry> {
-    let active = q.active_entry().cloned()?;
-    q.demote_to_queued(&active.hash);
-    Some(active)
-}
-
-/// Discards the currently active Seedr download (re-queueing it for later) and
-/// starts `hash` in Seedr immediately.
-#[must_use]
-pub fn preempt_and_start(hash: &str, config: &TelegramConfig) -> PreemptOutcome {
-    queue::with_lock(|| preempt_and_start_locked(hash, config))
-}
-
-fn preempt_and_start_locked(hash: &str, config: &TelegramConfig) -> PreemptOutcome {
-    let mut q = queue::load();
-    let Some(entry) = q.entries.iter().find(|e| e.hash == hash).cloned() else {
-        return PreemptOutcome::NotQueued;
-    };
-    if entry.state != QueueState::Queued {
-        return PreemptOutcome::NotQueued;
-    }
-
-    let preempted = demote_active_for_priority(&mut q);
-    if let Some(ref active) = preempted {
-        cancel_seedr_item(active);
-        delete_seedr_cloud(active);
-    }
-
-    if start_entry_now(&mut q, hash, &entry.magnet, config) {
-        return PreemptOutcome::Started {
-            preempted: preempted.map(|a| a.name),
-        };
-    }
-
-    q.promote_front(hash);
-    let _ = queue::save(&q);
-    PreemptOutcome::MovedToFront
-}
-
 /// Marks a Seedr download complete and promotes the next queued magnet.
 pub fn handle_seedr_done(hash: &str, config: &TelegramConfig) {
     queue::with_lock(|| finish_seedr_locked(hash, QueueState::Done, config));
@@ -305,36 +314,6 @@ fn finish_seedr_locked(hash: &str, state: QueueState, config: &TelegramConfig) {
     let _ = promote_next_locked(config);
 }
 
-/// Stops Seedr's background *download task* for a preempted magnet.
-///
-/// The cloud item is intentionally left in place so a later run can resume it.
-pub(crate) fn cancel_seedr_item(entry: &QueueEntry) {
-    if let Some(id) = seedr::resolve_cloud_id(&entry.name) {
-        let _ = std::process::Command::new("seedr-dl")
-            .args(["cancel", &id.to_string()])
-            .output();
-    }
-    remove_partial(&entry.name);
-}
-
-/// Deletes Seedr's copy of a magnet qBittorrent already finished locally.
-///
-/// Uses the live cloud list (not transient task JSON) and `delete -y`, so the
-/// cloud item is actually removed instead of merely having its task cancelled.
-pub(crate) fn delete_seedr_cloud(entry: &QueueEntry) {
-    if let Some(id) = seedr::resolve_cloud_id(&entry.name) {
-        let _ = seedr::run_seedr_delete(id);
-    }
-    remove_partial(&entry.name);
-}
-
-/// Drops `Active` queue entries whose Seedr cloud item and worker are both gone.
-///
-/// This clears the phantom "active" rows (dead pid, empty cloud) that used to
-/// keep reporting `ALREADY TRACKED` for magnets that no longer exist anywhere.
-/// Queued entries are kept untouched: a magnet waiting for the single slot has
-/// no cloud presence yet by design. Only prunes when the cloud is reachable, so
-/// a network blip cannot wipe live state.
 pub(crate) fn prune_stale_entries(q: &mut queue::SeedrQueue) {
     let keep: Vec<QueueEntry> = q
         .entries
@@ -349,18 +328,6 @@ pub(crate) fn prune_stale_entries(q: &mut queue::SeedrQueue) {
     q.entries = keep;
 }
 
-fn remove_partial(name: &str) {
-    let Ok(home) = std::env::var("HOME") else {
-        return;
-    };
-    let safe = Path::new(name)
-        .file_name()
-        .map_or_else(|| name.to_string(), |n| n.to_string_lossy().to_string());
-    let base = Path::new(&home).join("torrents").join(&safe);
-    let part = PathBuf::from(format!("{}.part", base.display()));
-    let _ = std::fs::remove_file(&part);
-}
-
 pub(crate) fn notify_telegram(badge: &str, name: &str, detail: &str) {
     let Ok(config) = crate::notify::config::TelegramConfig::load() else {
         return;
@@ -372,6 +339,17 @@ pub(crate) fn notify_telegram(badge: &str, name: &str, detail: &str) {
         &[("File:", &clean), ("Status:", detail)],
     );
     let _ = crate::notify::client::send_alert(&config.bot_token, &config.chat_id, &card);
+}
+
+fn notify_too_large(name: &str, needed: u64, cap: u64) {
+    let mb = |b: u64| b / 1_048_576;
+    let clean = crate::notify::client::escape_html(name);
+    let detail = format!(
+        "Exceeds Seedr cap ({} MB > {} MB); continuing in qBittorrent",
+        mb(needed),
+        mb(cap)
+    );
+    notify_telegram("⏭ <b>SEEDR SKIPPED — TOO LARGE</b>", &clean, &detail);
 }
 
 fn notify_space_blocked(name: &str, needed: u64, free: u64) {

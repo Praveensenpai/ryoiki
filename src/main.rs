@@ -137,52 +137,23 @@ enum Commands {
         #[arg(default_value = "status")]
         target: String,
     },
+    /// Sweep orphaned partial downloads from ~/torrents/incomplete not in qBittorrent
+    Zombie {
+        /// Preview orphaned items without deleting them
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
 
     match cli.command.as_ref() {
-        None => {
-            if interactive && !cli.all && !cli.yes {
-                return tui::run(tui::RunOptions {
-                    dry_run: cli.dry_run,
-                    verbose: cli.verbose,
-                    start: None,
-                });
-            }
-            if !cli.all && !cli.yes {
-                tui::print_plain();
-                return Ok(());
-            }
-            let mut runner = Runner::new(cli.dry_run, cli.verbose)?;
-            print_banner();
-            return run_all_modules(&mut runner, cli.all, cli.yes);
-        }
+        None => return launch_or_provision(&cli, None, false),
         Some(Commands::Install) => {
-            if interactive && !cli.all && !cli.yes {
-                return tui::run(tui::RunOptions {
-                    dry_run: cli.dry_run,
-                    verbose: cli.verbose,
-                    start: Some(tui::Tab::Provision),
-                });
-            }
-            let mut runner = Runner::new(cli.dry_run, cli.verbose)?;
-            print_banner();
-            return run_all_modules(&mut runner, cli.all, cli.yes);
+            return launch_or_provision(&cli, Some(tui::Tab::Provision), false)
         }
-        Some(Commands::Tui) => {
-            if interactive && !cli.all && !cli.yes {
-                return tui::run(tui::RunOptions {
-                    dry_run: cli.dry_run,
-                    verbose: cli.verbose,
-                    start: None,
-                });
-            }
-            tui::print_plain();
-            return Ok(());
-        }
+        Some(Commands::Tui) => return launch_or_provision(&cli, None, true),
         _ => {}
     }
 
@@ -195,6 +166,24 @@ fn main() -> Result<()> {
         return handle_subcommand(cmd, &mut runner, cli.yes);
     }
     Ok(())
+}
+
+fn launch_or_provision(cli: &Cli, start: Option<tui::Tab>, tui_only: bool) -> Result<()> {
+    let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+    if interactive && !cli.all && !cli.yes {
+        return tui::run(tui::RunOptions {
+            dry_run: cli.dry_run,
+            verbose: cli.verbose,
+            start,
+        });
+    }
+    if tui_only || (!cli.all && !cli.yes) {
+        tui::print_plain();
+        return Ok(());
+    }
+    let mut runner = Runner::new(cli.dry_run, cli.verbose)?;
+    print_banner();
+    run_all_modules(&mut runner, cli.all, cli.yes)
 }
 
 fn print_dependency_notes(chosen: &[String], resolved: &[String]) {
@@ -236,6 +225,7 @@ fn handle_subcommand(cmd: Commands, runner: &mut Runner, yes: bool) -> Result<()
         Commands::Audio(sub) => modules::media::audio::handle_cli(sub)?,
         Commands::Timezone(args) => handle_timezone(args, runner)?,
         Commands::Seedr { target } => modules::torrent::cli::handle_seedr_cli(&target)?,
+        Commands::Zombie { dry_run } => bot::handle_zombie(dry_run)?,
     }
     Ok(())
 }
@@ -385,8 +375,10 @@ fn run_modules(
             if let Some(state) = run_state {
                 let _ = state.mark_done(id);
             }
-            println!("  {}", format!("── completed in {mod_dur_str} ──").dimmed());
-            println!();
+            println!(
+                "  {}\n",
+                format!("── completed in {mod_dur_str} ──").dimmed()
+            );
         }
     }
 

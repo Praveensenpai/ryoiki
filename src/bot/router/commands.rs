@@ -6,7 +6,7 @@ use super::super::client::{reply, reply_with_keyboard};
 use super::super::keyboards::{action_done_keyboard, help_keyboard};
 use super::super::maintenance::{
     handle_bot_audio, handle_bot_check, handle_bot_library, handle_bot_organize, handle_bot_prune,
-    handle_bot_sync,
+    handle_bot_sync, handle_bot_zombie,
 };
 use super::super::services::{
     get_docker_containers, get_docker_logs, get_managed_services, restart_docker_container,
@@ -148,6 +148,12 @@ fn dispatch_media(
         }
         "/prune" => {
             let text = handle_bot_prune()?;
+            let kb = action_done_keyboard("cb:maintenance", "🧰 Maintenance");
+            reply_with_keyboard(client, &config.bot_token, &config.chat_id, &text, &kb)
+                .map(|()| true)
+        }
+        "/zombie" => {
+            let text = handle_bot_zombie()?;
             let kb = action_done_keyboard("cb:maintenance", "🧰 Maintenance");
             reply_with_keyboard(client, &config.bot_token, &config.chat_id, &text, &kb)
                 .map(|()| true)
@@ -305,6 +311,7 @@ fn help_sections() -> [(&'static str, &'static [(&'static str, &'static str)]); 
                 ("/movies", "Jellyfin library index"),
                 ("/organize", "ingest media into Jellyfin"),
                 ("/prune", "archive watched media"),
+                ("/zombie", "delete incomplete orphans"),
                 ("/sync", "refresh Jellyfin and cloud"),
                 ("/audio [retry|pending]", "dubstrip decisions"),
             ],

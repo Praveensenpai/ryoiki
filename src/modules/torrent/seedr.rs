@@ -233,8 +233,27 @@ pub fn handle_seedr_completion(
 /// depends on transient local task JSON (already gone at completion time).
 #[must_use]
 pub fn resolve_cloud_id(file_name: &str) -> Option<u64> {
+    resolve_cloud_id_for(None, file_name)
+}
+
+/// Resolves the live Seedr cloud id by info-hash first, then by non-empty name.
+#[must_use]
+pub fn resolve_cloud_id_for(hash: Option<&str>, file_name: &str) -> Option<u64> {
     let list = super::seedr_tasks::fetch_live_list()?;
+    if let Some(h) = hash.map(str::trim).filter(|h| !h.is_empty()) {
+        if let Some(t) = list.torrents.iter().find(|t| {
+            t.hash
+                .as_deref()
+                .is_some_and(|th| th.eq_ignore_ascii_case(h))
+        }) {
+            return Some(t.id);
+        }
+    }
+
     let target = super::seedr_tasks::normalize(file_name);
+    if target.is_empty() {
+        return None;
+    }
     let stripped = target.strip_prefix("folder-").unwrap_or(&target);
 
     list.folders

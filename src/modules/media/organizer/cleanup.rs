@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -102,6 +103,94 @@ fn prune_empty_parents(source: &Path, default_dl: &Path) {
     }
 }
 
+/// Result of sweeping the incomplete directory for orphaned partial downloads.
+#[derive(Debug, Default)]
+pub struct ZombieReport {
+    pub removed: Vec<String>,
+    pub kept: Vec<String>,
+    pub errors: Vec<String>,
+}
+
+/// Sweeps `incomplete_dir` and removes any entry whose name does not match a
+/// live qBittorrent torrent.
+///
+/// qBittorrent stores partial downloads as `<name>.!qB` (files) or bare
+/// directories inside the `incomplete/` temp path. When a torrent is removed
+/// from qBittorrent without deleting its files those partials become orphans.
+///
+/// Safety rules:
+/// - Only entries directly inside `incomplete_dir` are considered (not recursive).
+/// - An entry is kept if its stem (name stripped of `.!qB` suffix) matches any
+///   live torrent name in `active`.
+/// - `incomplete_dir` itself is never removed.
+pub fn sweep_incomplete_orphans(
+    incomplete_dir: &Path,
+    active: &[TorrentInfo],
+    dry_run: bool,
+) -> ZombieReport {
+    let mut report = ZombieReport::default();
+
+    let Ok(entries) = fs::read_dir(incomplete_dir) else {
+        return report;
+    };
+
+    let active_names: HashSet<String> = build_active_name_set(active);
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let raw_name = match path.file_name().and_then(|n| n.to_str()) {
+            Some(n) => n.to_owned(),
+            None => continue,
+        };
+
+        // Strip the .!qB suffix qBittorrent appends to in-progress files.
+        let stem = raw_name
+            .strip_suffix(".!qB")
+            .or_else(|| raw_name.strip_suffix(".!qb"))
+            .unwrap_or(raw_name.as_str())
+            .to_lowercase();
+
+        if active_names.contains(&stem) {
+            report.kept.push(raw_name);
+            continue;
+        }
+
+        if dry_run {
+            report.removed.push(raw_name);
+            continue;
+        }
+
+        // Not owned by any live torrent — delete it.
+        let result = if path.is_dir() {
+            fs::remove_dir_all(&path)
+        } else {
+            fs::remove_file(&path)
+        };
+
+        match result {
+            Ok(()) => report.removed.push(raw_name),
+            Err(e) => report.errors.push(format!("{raw_name}: {e}")),
+        }
+    }
+
+    report
+}
+
+/// Builds a set of lowercase name stems from live qBittorrent torrents so both
+/// the full torrent name and the content-path leaf can match incomplete entries.
+fn build_active_name_set(active: &[TorrentInfo]) -> HashSet<String> {
+    let mut names = HashSet::new();
+    for t in active {
+        names.insert(t.name.to_lowercase());
+        if let Some(cp) = &t.content_path {
+            if let Some(leaf) = Path::new(cp.trim()).file_name().and_then(|n| n.to_str()) {
+                names.insert(leaf.to_lowercase());
+            }
+        }
+    }
+    names
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,5 +290,98 @@ mod tests {
         );
         assert!(dl.exists(), "default_dl must remain");
         let _ = fs::remove_dir_all(&dl);
+    }
+
+    fn dummy_torrent(name: &str, content_path: Option<&str>) -> TorrentInfo {
+        TorrentInfo {
+            name: name.to_string(),
+            total_size: 1_000_000,
+            progress: 0.5,
+            dlspeed: 1024,
+            upspeed: 0,
+            eta: 3600,
+            state: "downloading".to_string(),
+            category: String::new(),
+            has_metadata: true,
+            hash: "aabbcc".to_string(),
+            content_path: content_path.map(std::string::ToString::to_string),
+            save_path: None,
+        }
+    }
+
+    #[test]
+    fn test_sweep_removes_orphan_qb_file() {
+        let inc = make_test_dir("sweep_orphan");
+        let orphan = inc.join("Dead.Movie.2024.mkv.!qB");
+        let _ = File::create(&orphan);
+
+        let report = sweep_incomplete_orphans(&inc, &[], false);
+        assert!(report
+            .removed
+            .contains(&"Dead.Movie.2024.mkv.!qB".to_string()));
+        assert!(!orphan.exists());
+        let _ = fs::remove_dir_all(&inc);
+    }
+
+    #[test]
+    fn test_sweep_keeps_active_torrent_file() {
+        let inc = make_test_dir("sweep_active");
+        let active_file = inc.join("Active.Show.S01E01.mkv.!qB");
+        let _ = File::create(&active_file);
+
+        let active = vec![dummy_torrent("Active.Show.S01E01.mkv", None)];
+        let report = sweep_incomplete_orphans(&inc, &active, false);
+        assert!(
+            report.removed.is_empty(),
+            "active torrent file must not be removed"
+        );
+        assert!(active_file.exists());
+        let _ = fs::remove_dir_all(&inc);
+    }
+
+    #[test]
+    fn test_sweep_removes_orphan_dir() {
+        let inc = make_test_dir("sweep_orphan_dir");
+        let orphan_dir = inc.join("Old.Show.Season.1");
+        let _ = fs::create_dir_all(orphan_dir.join("subs"));
+        let _ = File::create(orphan_dir.join("ep1.mkv.!qB"));
+
+        let report = sweep_incomplete_orphans(&inc, &[], false);
+        assert!(report.removed.contains(&"Old.Show.Season.1".to_string()));
+        assert!(!orphan_dir.exists());
+        let _ = fs::remove_dir_all(&inc);
+    }
+
+    #[test]
+    fn test_sweep_matches_via_content_path_leaf() {
+        let inc = make_test_dir("sweep_content_path");
+        let active_file = inc.join("show.ep1.mkv.!qB");
+        let _ = File::create(&active_file);
+
+        let active = vec![dummy_torrent(
+            "Some Show Pack",
+            Some("/downloads/incomplete/show.ep1.mkv"),
+        )];
+        let report = sweep_incomplete_orphans(&inc, &active, false);
+        assert!(
+            report.removed.is_empty(),
+            "content_path leaf must protect the entry"
+        );
+        assert!(active_file.exists());
+        let _ = fs::remove_dir_all(&inc);
+    }
+
+    #[test]
+    fn test_sweep_dry_run_preserves_files() {
+        let inc = make_test_dir("sweep_dry_run");
+        let orphan = inc.join("DryRun.Movie.2024.mkv.!qB");
+        let _ = File::create(&orphan);
+
+        let report = sweep_incomplete_orphans(&inc, &[], true);
+        assert!(report
+            .removed
+            .contains(&"DryRun.Movie.2024.mkv.!qB".to_string()));
+        assert!(orphan.exists(), "dry_run must not delete files");
+        let _ = fs::remove_dir_all(&inc);
     }
 }

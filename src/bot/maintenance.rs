@@ -9,6 +9,8 @@ use crate::notify::style;
 use crate::runner::Runner;
 
 const TRASH_REAP_INTERVAL: Duration = Duration::from_hours(1);
+const ZOMBIE_REAP_INTERVAL: Duration = Duration::from_hours(24);
+const ZOMBIE_BOOT_DELAY: Duration = Duration::from_secs(30);
 
 /// Background reaper that purges trash entries older than the retention window.
 pub fn start_trash_reaper() {
@@ -20,6 +22,62 @@ pub fn start_trash_reaper() {
         }
         std::thread::sleep(TRASH_REAP_INTERVAL);
     });
+}
+
+/// Background reaper that sweeps orphaned partials in `~/torrents/incomplete`
+/// on boot and every 24 hours thereafter.
+///
+/// Skips sweeping if qBittorrent is unreachable so a temporary outage or slow
+/// container boot can never cause active downloads to be misclassified as orphans.
+pub fn start_zombie_reaper(config: TelegramConfig) {
+    std::thread::spawn(move || {
+        std::thread::sleep(ZOMBIE_BOOT_DELAY);
+        let mut first_boot = true;
+        loop {
+            match sweep_incomplete_live(&config, false) {
+                Ok(report) => {
+                    first_boot = false;
+                    if !report.removed.is_empty() {
+                        println!(
+                            "  🧟 Swept {} orphaned incomplete item(s)",
+                            report.removed.len()
+                        );
+                    }
+                    for err in &report.errors {
+                        eprintln!("  ⚠ Zombie sweep error: {err}");
+                    }
+                }
+                Err(e) => {
+                    eprintln!("  ⚠ Zombie reaper skipped (qBittorrent unreachable): {e:#}");
+                    if first_boot {
+                        first_boot = false;
+                        std::thread::sleep(Duration::from_secs(60));
+                        continue;
+                    }
+                }
+            }
+            std::thread::sleep(ZOMBIE_REAP_INTERVAL);
+        }
+    });
+}
+
+/// Sweeps `~/torrents/incomplete` against live qBittorrent torrents.
+/// Returns an error if qBittorrent cannot be reached.
+pub fn sweep_incomplete_live(
+    config: &TelegramConfig,
+    dry_run: bool,
+) -> Result<crate::modules::media::organizer::cleanup::ZombieReport> {
+    let http_client = Client::builder().timeout(Duration::from_secs(30)).build()?;
+    let torrents = api::get_torrents(&http_client, &config.qbittorrent_url, None)?;
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
+    let incomplete_dir = std::path::Path::new(&home).join("torrents/incomplete");
+    Ok(
+        crate::modules::media::organizer::cleanup::sweep_incomplete_orphans(
+            &incomplete_dir,
+            &torrents,
+            dry_run,
+        ),
+    )
 }
 
 pub fn handle_bot_organize(config: &TelegramConfig) -> Result<String> {
@@ -130,6 +188,66 @@ pub fn handle_bot_library() -> Vec<String> {
 
 pub fn handle_bot_prune() -> Result<String> {
     crate::modules::media::pruner::handle_bot_prune()
+}
+
+pub fn handle_bot_zombie() -> Result<String> {
+    use crate::notify::client::escape_html;
+
+    let config = TelegramConfig::load()?;
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
+    let incomplete_dir = std::path::Path::new(&home).join("torrents/incomplete");
+
+    if !incomplete_dir.exists() {
+        return Ok(format!(
+            "{}\n\n{}",
+            style::view("Zombie Sweep"),
+            style::accent(
+                "·",
+                "Incomplete directory does not exist — nothing to sweep"
+            )
+        ));
+    }
+
+    let report = sweep_incomplete_live(&config, false)?;
+
+    let mut lines = vec![style::view("Zombie Sweep"), String::new()];
+
+    if report.removed.is_empty() && report.errors.is_empty() {
+        lines.push(style::accent("✓", "No orphaned incomplete downloads found"));
+    } else {
+        if !report.removed.is_empty() {
+            lines.push(style::accent(
+                "🧹",
+                &format!("Removed {} orphaned partial(s)", report.removed.len()),
+            ));
+            for name in report.removed.iter().take(8) {
+                lines.push(format!("  · <code>{}</code>", escape_html(name)));
+            }
+            if report.removed.len() > 8 {
+                lines.push(format!("  <i>…and {} more</i>", report.removed.len() - 8));
+            }
+        }
+        if !report.errors.is_empty() {
+            lines.push(String::new());
+            lines.push(style::accent(
+                "⚠",
+                &format!("{} removal error(s)", report.errors.len()),
+            ));
+            for e in report.errors.iter().take(3) {
+                lines.push(format!("  · <code>{}</code>", escape_html(e)));
+            }
+        }
+    }
+
+    if !report.kept.is_empty() {
+        lines.push(String::new());
+        lines.push(format!(
+            "<i>{} active partial(s) left untouched</i>",
+            report.kept.len()
+        ));
+    }
+
+    Ok(lines.join("\n"))
 }
 
 pub fn handle_bot_sync() -> String {

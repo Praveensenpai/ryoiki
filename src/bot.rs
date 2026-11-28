@@ -34,6 +34,7 @@ pub fn run_bot() -> Result<()> {
     crate::notify::server::spawn_background_server(config.clone(), config.api_port);
     torrents::start_torrent_monitor(config.clone());
     maintenance::start_trash_reaper();
+    maintenance::start_zombie_reaper(config.clone());
     let prompts = prompts::new_registry();
     let access = access::AccessControl::load();
 
@@ -55,4 +56,29 @@ pub fn run_bot() -> Result<()> {
             }
         }
     }
+}
+
+pub fn handle_zombie(dry_run: bool) -> Result<()> {
+    let config = TelegramConfig::load()?;
+    let report = maintenance::sweep_incomplete_live(&config, dry_run)?;
+    let verb = if dry_run { "Would remove" } else { "Removed" };
+
+    if report.removed.is_empty() && report.errors.is_empty() {
+        println!("  ✓ No orphaned incomplete downloads found.");
+    } else {
+        for name in &report.removed {
+            println!("  🧹 {verb}: {name}");
+        }
+        for err in &report.errors {
+            eprintln!("  ⚠ Error: {err}");
+        }
+    }
+    println!(
+        "  Summary: {} {}, {} kept active, {} errors.",
+        report.removed.len(),
+        if dry_run { "would remove" } else { "removed" },
+        report.kept.len(),
+        report.errors.len()
+    );
+    Ok(())
 }

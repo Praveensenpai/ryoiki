@@ -90,3 +90,14 @@ fn test_demote_active_for_priority_requeues_at_front() {
     };
     assert_eq!(next, "a");
 }
+
+#[test]
+fn test_hard_cap_bytes_respects_account_and_config_limits() {
+    let cfg = TelegramConfig {
+        seedr_max_torrent_mb: 4_999,
+        ..TelegramConfig::default()
+    };
+    assert_eq!(hard_cap_bytes(&cfg, Some(5_368_709_120)), 4_999 * 1_048_576);
+    assert_eq!(hard_cap_bytes(&cfg, Some(2_000_000_000)), 2_000_000_000);
+    assert_eq!(hard_cap_bytes(&cfg, None), 4_999 * 1_048_576);
+}

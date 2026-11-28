@@ -68,17 +68,23 @@ impl LiveIndex {
 
     pub(crate) fn contains(&self, name: &str) -> bool {
         let target = normalize(name);
+        if target.is_empty() {
+            return false;
+        }
         if self.names.contains(&target) || self.hashes.contains(&target) {
             return true;
         }
         if let Some(stripped) = target.strip_prefix("folder-") {
-            if self.names.contains(stripped) {
+            if !stripped.is_empty() && self.names.contains(stripped) {
                 return true;
             }
         }
+        let t_clean = target.strip_prefix("folder-").unwrap_or(&target);
         for n in &self.names {
             let n_clean = n.strip_prefix("folder-").unwrap_or(n);
-            let t_clean = target.strip_prefix("folder-").unwrap_or(&target);
+            if n_clean.is_empty() {
+                continue;
+            }
             if n_clean == t_clean || n_clean.contains(t_clean) || t_clean.contains(n_clean) {
                 return true;
             }

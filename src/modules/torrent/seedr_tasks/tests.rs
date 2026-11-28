@@ -48,6 +48,8 @@ fn test_live_index_matches_and_normalizes() {
     assert!(index.contains("my.show"));
     assert!(index.contains("  MY.SHOW "));
     assert!(!index.contains("other"));
+    assert!(!index.contains(""));
+    assert!(!index.contains("   "));
 }
 
 #[test]

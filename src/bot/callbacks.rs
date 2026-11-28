@@ -5,6 +5,7 @@ use super::actions::{execute_poweroff, execute_reboot};
 use super::client::edit_message;
 use super::maintenance::{
     handle_bot_audio, handle_bot_check, handle_bot_organize, handle_bot_prune, handle_bot_sync,
+    handle_bot_zombie,
 };
 use super::services::{get_docker_containers, get_managed_services};
 use super::system::collect_system_metrics;
@@ -139,17 +140,44 @@ fn handle_seedrq_callback(
 
 fn format_priority_result(outcome: crate::modules::torrent::scheduler::PreemptOutcome) -> String {
     use crate::modules::torrent::scheduler::PreemptOutcome;
+    use crate::notify::client::escape_html;
     match outcome {
         PreemptOutcome::Started {
             preempted: Some(prev),
+            cleared_count,
         } => format!(
-            "{}\n<i>Discarded <code>{}</code> from Seedr and re-queued it for after completion.</i>",
+            "{}\n<i>Discarded <code>{}</code> (cleared {cleared_count} cloud item(s)) and re-queued it for after completion.</i>",
             style::accent("↑", "Started as priority in Seedr"),
-            crate::notify::client::escape_html(&prev),
+            escape_html(&prev),
         ),
-        PreemptOutcome::Started { preempted: None } => format!(
+        PreemptOutcome::Started {
+            preempted: None,
+            cleared_count,
+        } if cleared_count > 0 => format!(
+            "{}\n<i>Cleared {cleared_count} cloud item(s) and started caching in Seedr now.</i>",
+            style::accent("↑", "Started as priority in Seedr"),
+        ),
+        PreemptOutcome::Started { .. } => format!(
             "{}\n<i>Caching in the Seedr cloud now.</i>",
             style::accent("↑", "Started as priority in Seedr"),
+        ),
+        PreemptOutcome::TooLarge {
+            name,
+            needed_mb,
+            cap_mb,
+        } => format!(
+            "{}\n<i><code>{}</code> needs {needed_mb} MB (Seedr cap {cap_mb} MB); continuing in qBittorrent.</i>",
+            style::accent("⏭", "Too large for Seedr"),
+            escape_html(&name),
+        ),
+        PreemptOutcome::NoSpace { needed_mb, free_mb } => format!(
+            "{}\n<i>Seedr still has only {free_mb} MB free (needs {needed_mb} MB); kept in qBittorrent & queue.</i>",
+            style::accent("!", "Seedr space still insufficient"),
+        ),
+        PreemptOutcome::ClearFailed(reason) => format!(
+            "{}\n<code>{}</code>",
+            style::accent("!", "Could not clear Seedr cloud"),
+            escape_html(&reason),
         ),
         PreemptOutcome::MovedToFront => format!(
             "{}\n<i>Downloads next when the cloud slot frees.</i>",
@@ -238,6 +266,7 @@ fn resolve_action(config: &TelegramConfig, data: &str) -> Result<Option<String>>
         "cb:sync" => handle_bot_sync(),
         "cb:audio" => handle_bot_audio("retry")?,
         "cb:check" => handle_bot_check(),
+        "cb:zombie" => handle_bot_zombie()?,
         "cb:reboot_confirm" => execute_reboot()?,
         "cb:poweroff_confirm" => execute_poweroff()?,
         _ => return Ok(None),
@@ -259,7 +288,7 @@ fn handle_action_callback(
     if let Some(text) = resolve_action(config, data)? {
         let kb = if matches!(
             data,
-            "cb:organize" | "cb:prune" | "cb:sync" | "cb:audio" | "cb:check"
+            "cb:organize" | "cb:prune" | "cb:sync" | "cb:audio" | "cb:check" | "cb:zombie"
         ) {
             Some(super::keyboards::action_done_keyboard(
                 "cb:maintenance",

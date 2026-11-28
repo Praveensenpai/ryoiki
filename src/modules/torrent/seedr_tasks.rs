@@ -154,10 +154,16 @@ pub(crate) fn cloud_has_active_torrents() -> Option<bool> {
 #[must_use]
 pub(crate) fn worker_alive_by_name(name: &str) -> bool {
     let target = normalize(name);
+    if target.is_empty() {
+        return false;
+    }
     let target_title =
         normalize(&crate::modules::media::heuristic::classify_media_heuristic(name).title);
     load_local_tasks(&tasks_dir()).iter().any(|(_, task)| {
         let candidate = normalize(&task.file_name);
+        if candidate.is_empty() {
+            return false;
+        }
         let cand_title = normalize(
             &crate::modules::media::heuristic::classify_media_heuristic(&task.file_name).title,
         );
@@ -168,6 +174,21 @@ pub(crate) fn worker_alive_by_name(name: &str) -> bool {
                 && (cand_title == target_title || candidate.contains(&target_title)));
         matches && worker_alive(task.pid)
     })
+}
+
+/// Terminates any live local `seedr-dl` worker processes and clears task JSONs.
+pub(crate) fn kill_active_workers() {
+    for (path, task) in load_local_tasks(&tasks_dir()) {
+        if let Some(pid) = task.pid {
+            if worker_alive(Some(pid)) {
+                if let Ok(raw_pid) = libc::pid_t::try_from(pid) {
+                    // Safety: `pid` was verified live under `/proc/<pid>`.
+                    unsafe { libc::kill(raw_pid, libc::SIGTERM) };
+                }
+            }
+        }
+        let _ = std::fs::remove_file(&path);
+    }
 }
 
 /// Decides whether a local task should be kept or pruned.

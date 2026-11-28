@@ -84,9 +84,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn handle_self_update () -> String
   ```
 
-### `src/bot/callbacks.rs` (Role: general, Lines: 298)
+### `src/bot/callbacks.rs` (Role: general, Lines: 325)
 - **Responsibility**: Core general logic in src/bot/callbacks.rs
-- **Imports**: use anyhow :: Result , use reqwest :: blocking :: Client , use super :: actions :: { execute_poweroff , execute_reboot } , use super :: client :: edit_message , use super :: maintenance :: { handle_bot_audio , handle_bot_check , handle_bot_organize , handle_bot_prune , handle_bot_sync , } , use super :: services :: { get_docker_containers , get_managed_services } , use super :: system :: collect_system_metrics , use super :: torrents :: render_torrent_report , use super :: ui :: { render_docker_view , render_maintenance_view , render_services_view , render_storage_view , render_system_view , render_unified_status , } , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style 
+- **Imports**: use anyhow :: Result , use reqwest :: blocking :: Client , use super :: actions :: { execute_poweroff , execute_reboot } , use super :: client :: edit_message , use super :: maintenance :: { handle_bot_audio , handle_bot_check , handle_bot_organize , handle_bot_prune , handle_bot_sync , handle_bot_zombie , } , use super :: services :: { get_docker_containers , get_managed_services } , use super :: system :: collect_system_metrics , use super :: torrents :: render_torrent_report , use super :: ui :: { render_docker_view , render_maintenance_view , render_services_view , render_storage_view , render_system_view , render_unified_status , } , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style 
 - **Public Functions & Signatures**:
   ```rust
   fn handle_callback_query (client : & Client , config : & TelegramConfig , prompts : & crate :: bot :: prompts :: Prompts , data : & str , msg_id : i64 ,) -> Result < () >
@@ -113,7 +113,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/bot/gate.rs
 - **Imports**: use reqwest :: blocking :: Client , use super :: access :: AccessControl , use super :: client :: { reply , reply_with_keyboard } , use super :: keyboards :: access_request_keyboard , use super :: router :: extract_command , use super :: types :: { Message , User } , use crate :: notify :: client :: escape_html , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style 
 
-### `src/bot/keyboards.rs` (Role: general, Lines: 278)
+### `src/bot/keyboards.rs` (Role: general, Lines: 279)
 - **Responsibility**: Core general logic in src/bot/keyboards.rs
 - **Imports**: use super :: types :: { InlineKeyboardButton , InlineKeyboardMarkup } 
 - **Public Functions & Signatures**:
@@ -134,15 +134,18 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn action_done_keyboard (back_cb : & str , back_label : & str) -> InlineKeyboardMarkup
   ```
 
-### `src/bot/maintenance.rs` (Role: general, Lines: 265)
+### `src/bot/maintenance.rs` (Role: general, Lines: 383)
 - **Responsibility**: Core general logic in src/bot/maintenance.rs
 - **Imports**: use anyhow :: Result , use reqwest :: blocking :: Client , use std :: time :: Duration , use crate :: modules :: torrent :: api :: { self , TorrentInfo } , use crate :: notify :: client :: escape_html , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style , use crate :: runner :: Runner 
 - **Public Functions & Signatures**:
   ```rust
   fn start_trash_reaper ()
+  fn start_zombie_reaper (config : TelegramConfig)
+  fn sweep_incomplete_live (config : & TelegramConfig , dry_run : bool ,) -> Result < crate :: modules :: media :: organizer :: cleanup :: ZombieReport >
   fn handle_bot_organize (config : & TelegramConfig) -> Result < String >
   fn handle_bot_library () -> Vec < String >
   fn handle_bot_prune () -> Result < String >
+  fn handle_bot_zombie () -> Result < String >
   fn handle_bot_sync () -> String
   fn handle_bot_audio (action : & str) -> Result < String >
   fn handle_bot_check () -> String
@@ -163,9 +166,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn spawn_timeout < F > (prompts : & Prompts , hash : & str , timeout_secs : u64 , on_timeout : F) where F : FnOnce (i64) + Send + 'static ,
   ```
 
-### `src/bot/router/commands.rs` (Role: general, Lines: 352)
+### `src/bot/router/commands.rs` (Role: general, Lines: 359)
 - **Responsibility**: Core general logic in src/bot/router/commands.rs
-- **Imports**: use anyhow :: Result , use reqwest :: blocking :: Client , use super :: super :: actions :: { handle_auto_poweron , handle_charge_limit , handle_self_update } , use super :: super :: client :: { reply , reply_with_keyboard } , use super :: super :: keyboards :: { action_done_keyboard , help_keyboard } , use super :: super :: maintenance :: { handle_bot_audio , handle_bot_check , handle_bot_library , handle_bot_organize , handle_bot_prune , handle_bot_sync , } , use super :: super :: services :: { get_docker_containers , get_docker_logs , get_managed_services , restart_docker_container , restart_managed_service , } , use super :: super :: system :: collect_system_metrics , use super :: super :: torrents :: { handle_seedr_cmd , pause_all , render_torrent_report , resume_all } , use super :: super :: ui :: { render_docker_view , render_poweroff_confirm , render_reboot_confirm , render_services_view , render_storage_view , render_system_view , render_unified_status , } , use crate :: notify :: client :: escape_html , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style 
+- **Imports**: use anyhow :: Result , use reqwest :: blocking :: Client , use super :: super :: actions :: { handle_auto_poweron , handle_charge_limit , handle_self_update } , use super :: super :: client :: { reply , reply_with_keyboard } , use super :: super :: keyboards :: { action_done_keyboard , help_keyboard } , use super :: super :: maintenance :: { handle_bot_audio , handle_bot_check , handle_bot_library , handle_bot_organize , handle_bot_prune , handle_bot_sync , handle_bot_zombie , } , use super :: super :: services :: { get_docker_containers , get_docker_logs , get_managed_services , restart_docker_container , restart_managed_service , } , use super :: super :: system :: collect_system_metrics , use super :: super :: torrents :: { handle_seedr_cmd , pause_all , render_torrent_report , resume_all } , use super :: super :: ui :: { render_docker_view , render_poweroff_confirm , render_reboot_confirm , render_services_view , render_storage_view , render_system_view , render_unified_status , } , use crate :: notify :: client :: escape_html , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style 
 
 ### `src/bot/router.rs` (Role: general, Lines: 370)
 - **Responsibility**: Core general logic in src/bot/router.rs
@@ -226,7 +229,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn handle_torrent_file (client : & Client , config : & TelegramConfig , fname : & str , bytes : Vec < u8 > ,) -> Result < String >
   ```
 
-### `src/bot/torrents.rs` (Role: general, Lines: 370)
+### `src/bot/torrents.rs` (Role: general, Lines: 366)
 - **Responsibility**: Core general logic in src/bot/torrents.rs
 - **Imports**: use anyhow :: Result , use reqwest :: blocking :: Client , use std :: collections :: HashMap , use std :: time :: Duration , use crate :: modules :: torrent :: api :: { self , TorrentInfo } , use crate :: modules :: torrent :: notify , use crate :: modules :: torrent :: report :: { clamp_torrent_page , format_status_report , torrent_page_count , } , use crate :: modules :: torrent :: seedr , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style , use super :: keyboards :: torrents_keyboard , use super :: types :: InlineKeyboardMarkup , use crate :: modules :: torrent :: dedup :: { self , Availability } , use crate :: modules :: torrent :: scheduler :: { self , SubmitOutcome } , pub use seedr_cmd :: { handle_seedr_cmd , handle_torrent_file } 
 - **Types & Enums**:
@@ -268,7 +271,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn danger (text : & str , data : & str) -> Self
   ```
 
-### `src/bot/ui.rs` (Role: tui, Lines: 392)
+### `src/bot/ui.rs` (Role: tui, Lines: 396)
 - **Responsibility**: Core tui logic in src/bot/ui.rs
 - **Imports**: use super :: keyboards :: { docker_keyboard , maintenance_keyboard , poweroff_keyboard , reboot_keyboard , services_keyboard , status_keyboard , storage_keyboard , system_keyboard , } , use super :: services :: { ContainerInfo , ServiceInfo } , use super :: system :: { DiskMount , SystemMetrics } , use super :: types :: InlineKeyboardMarkup , use crate :: modules :: media :: disk :: format_bytes , use crate :: notify :: client :: escape_html , use crate :: notify :: style 
 - **Public Functions & Signatures**:
@@ -284,12 +287,13 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn make_progress_bar (pct : u8 , width : usize) -> String
   ```
 
-### `src/bot.rs` (Role: general, Lines: 58)
+### `src/bot.rs` (Role: general, Lines: 84)
 - **Responsibility**: Core general logic in src/bot.rs
 - **Imports**: use anyhow :: { Context , Result } , use reqwest :: blocking :: Client , use std :: time :: Duration , use crate :: notify :: config :: TelegramConfig 
 - **Public Functions & Signatures**:
   ```rust
   fn run_bot () -> Result < () >
+  fn handle_zombie (dry_run : bool) -> Result < () >
   ```
 
 ### `src/charge_limit/guide.rs` (Role: tui, Lines: 117)
@@ -371,7 +375,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn deploy_dotfiles (home : & str) -> Result < () >
   ```
 
-### `src/main.rs` (Role: general, Lines: 394)
+### `src/main.rs` (Role: general, Lines: 384)
 - **Responsibility**: Core general logic in src/main.rs
 - **Imports**: use anyhow :: Result , use clap :: { Parser , Subcommand } , use colored :: Colorize , use modules :: { execute_module , get_available_modules } , use runner :: Runner , use std :: io :: IsTerminal 
 
@@ -899,14 +903,19 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn scan_library (base : & Path) -> LibraryReport
   ```
 
-### `src/modules/media/organizer/cleanup.rs` (Role: general, Lines: 205)
+### `src/modules/media/organizer/cleanup.rs` (Role: general, Lines: 387)
 - **Responsibility**: Core general logic in src/modules/media/organizer/cleanup.rs
-- **Imports**: use std :: fs , use std :: path :: { Path , PathBuf } , use super :: junk :: is_skippable_extra_name , use crate :: modules :: media :: organizer :: find_videos_recursive , use crate :: modules :: torrent :: api :: TorrentInfo 
+- **Imports**: use std :: collections :: HashSet , use std :: fs , use std :: path :: { Path , PathBuf } , use super :: junk :: is_skippable_extra_name , use crate :: modules :: media :: organizer :: find_videos_recursive , use crate :: modules :: torrent :: api :: TorrentInfo 
+- **Types & Enums**:
+  ```rust
+  pub struct ZombieReport
+  ```
 - **Public Functions & Signatures**:
   ```rust
   fn resolve_torrent_source (torrent : & TorrentInfo , default_dl : & Path) -> PathBuf
   fn cleanup_torrent_source (source : & Path , default_dl : & Path)
   fn has_unorganized_videos (dir : & Path) -> bool
+  fn sweep_incomplete_orphans (incomplete_dir : & Path , active : & [TorrentInfo] , dry_run : bool ,) -> ZombieReport
   ```
 
 ### `src/modules/media/organizer/cli.rs` (Role: cli, Lines: 192)
@@ -1093,7 +1102,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn is_active_mount (path : & Path) -> bool
   ```
 
-### `src/modules/media/transfer/execute.rs` (Role: general, Lines: 280)
+### `src/modules/media/transfer/execute.rs` (Role: general, Lines: 281)
 - **Responsibility**: Core general logic in src/modules/media/transfer/execute.rs
 - **Imports**: use anyhow :: { bail , Context , Result } , use colored :: Colorize , use std :: fs , use std :: io :: { self , Write } , use std :: path :: Path , use std :: process :: { Command , ExitStatus } , use std :: time :: Duration , use super :: { notify , MediaItem , TransferDirection } , use crate :: modules :: media :: disk , use crate :: runner :: format_duration 
 - **Public Functions & Signatures**:
@@ -1329,7 +1338,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn handle_cli (args : TimezoneArgs , runner : & mut Runner) -> Result < () >
   ```
 
-### `src/modules/torrent/api.rs` (Role: api, Lines: 369)
+### `src/modules/torrent/api.rs` (Role: api, Lines: 375)
 - **Responsibility**: Core api logic in src/modules/torrent/api.rs
 - **Imports**: use anyhow :: { bail , Context , Result } , use reqwest :: blocking :: Client , use serde :: Deserialize 
 - **Types & Enums**:
@@ -1347,6 +1356,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn pause_all (client : & Client , base_url : & str) -> Result < () >
   fn resume_all (client : & Client , base_url : & str) -> Result < () >
   fn delete_torrent (client : & Client , base_url : & str , hash : & str , delete_files : bool ,) -> Result < () >
+  fn get_torrent_info (hash : & str , base_url : & str) -> Option < TorrentInfo >
   fn get_torrent_size (hash : & str , base_url : & str) -> Option < u64 >
   ```
 
@@ -1363,11 +1373,11 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn handle_seedr_cli (target : & str) -> Result < () >
   ```
 
-### `src/modules/torrent/dedup/tests.rs` (Role: general, Lines: 321)
+### `src/modules/torrent/dedup/tests.rs` (Role: general, Lines: 335)
 - **Responsibility**: Core general logic in src/modules/torrent/dedup/tests.rs
 - **Imports**: use super :: * , use std :: sync :: Mutex 
 
-### `src/modules/torrent/dedup.rs` (Role: general, Lines: 328)
+### `src/modules/torrent/dedup.rs` (Role: general, Lines: 339)
 - **Responsibility**: Core general logic in src/modules/torrent/dedup.rs
 - **Imports**: use anyhow :: { Context , Result } , use std :: fs , use std :: path :: { Path , PathBuf } 
 - **Types & Enums**:
@@ -1458,17 +1468,28 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn format_status_report (torrents : & [TorrentInfo] , page : usize) -> String
   ```
 
-### `src/modules/torrent/scheduler/tests.rs` (Role: general, Lines: 92)
+### `src/modules/torrent/scheduler/preempt.rs` (Role: general, Lines: 167)
+- **Responsibility**: Core general logic in src/modules/torrent/scheduler/preempt.rs
+- **Imports**: use std :: path :: { Path , PathBuf } , use super :: super :: queue :: { self , QueueEntry , QueueState } , use super :: super :: { seedr , seedr_eviction , seedr_tasks } , use super :: { enrich_entry_name , hard_cap_bytes , start_entry_now } , use crate :: notify :: config :: TelegramConfig 
+- **Types & Enums**:
+  ```rust
+  pub enum PreemptOutcome
+  ```
+- **Public Functions & Signatures**:
+  ```rust
+  fn preempt_and_start (hash : & str , config : & TelegramConfig) -> PreemptOutcome
+  ```
+
+### `src/modules/torrent/scheduler/tests.rs` (Role: general, Lines: 103)
 - **Responsibility**: Core general logic in src/modules/torrent/scheduler/tests.rs
 - **Imports**: use super :: * 
 
-### `src/modules/torrent/scheduler.rs` (Role: general, Lines: 389)
+### `src/modules/torrent/scheduler.rs` (Role: general, Lines: 367)
 - **Responsibility**: Core general logic in src/modules/torrent/scheduler.rs
-- **Imports**: use std :: path :: { Path , PathBuf } , use super :: api , use super :: queue :: { self , QueueEntry , QueuePolicy , QueueState } , use super :: seedr , use crate :: notify :: config :: TelegramConfig 
+- **Imports**: # [cfg (test)] pub (crate) use preempt :: demote_active_for_priority , pub (crate) use preempt :: { cancel_seedr_item , delete_seedr_cloud } , pub use preempt :: { preempt_and_start , PreemptOutcome } , use super :: api , use super :: queue :: { self , QueueEntry , QueuePolicy , QueueState } , use super :: seedr , use crate :: notify :: config :: TelegramConfig 
 - **Types & Enums**:
   ```rust
   pub enum SubmitOutcome
-  pub enum PreemptOutcome
   pub enum Promotion
   ```
 - **Public Functions & Signatures**:
@@ -1476,7 +1497,6 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn pick_promotion (entries : & [QueueEntry] , policy : QueuePolicy , free_bytes : Option < u64 > , needed_bytes : Option < u64 > ,) -> Promotion
   fn submit (hash : & str , magnet : & str , name : & str , config : & TelegramConfig) -> SubmitOutcome
   fn handle_qb_completion (hash : & str , config : & TelegramConfig)
-  fn preempt_and_start (hash : & str , config : & TelegramConfig) -> PreemptOutcome
   fn handle_seedr_done (hash : & str , config : & TelegramConfig)
   fn handle_seedr_failure (hash : & str , config : & TelegramConfig)
   ```
@@ -1485,7 +1505,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/modules/torrent/seedr/tests.rs
 - **Imports**: use super :: * 
 
-### `src/modules/torrent/seedr.rs` (Role: general, Lines: 369)
+### `src/modules/torrent/seedr.rs` (Role: general, Lines: 388)
 - **Responsibility**: Core general logic in src/modules/torrent/seedr.rs
 - **Imports**: use anyhow :: { Context , Result } , use reqwest :: blocking :: Client , use std :: path :: { Path , PathBuf } , use std :: process :: { Command , Stdio } , use std :: time :: Duration , use super :: api , use super :: telegram :: TelegramConfig , pub use super :: seedr_tasks :: { format_seedr_tasks_section , get_active_seedr_tasks } 
 - **Public Functions & Signatures**:
@@ -1498,11 +1518,12 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn spawn_seedr_download (magnet : & str , api_port : u16) -> Result < () >
   fn handle_seedr_completion (hash : Option < & str > , file_name : & str , total_bytes : u64 , dest_path : Option < & str > , config : & TelegramConfig ,) -> Result < () >
   fn resolve_cloud_id (file_name : & str) -> Option < u64 >
+  fn resolve_cloud_id_for (hash : Option < & str > , file_name : & str) -> Option < u64 >
   fn cleanup_seedr_cloud (file_name : & str) -> Result < () , String >
   fn handle_seedr_failure (hash : Option < & str > , error : & str , config : & TelegramConfig ,) -> Result < () >
   ```
 
-### `src/modules/torrent/seedr_eviction.rs` (Role: general, Lines: 179)
+### `src/modules/torrent/seedr_eviction.rs` (Role: general, Lines: 259)
 - **Responsibility**: Core general logic in src/modules/torrent/seedr_eviction.rs
 - **Imports**: use std :: collections :: HashSet , use std :: path :: Path , use super :: scheduler , use super :: seedr , use super :: seedr_tasks :: { self , base_key } 
 - **Public Functions & Signatures**:
@@ -1510,7 +1531,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn free_space_for (required : u64) -> Option < u64 >
   ```
 
-### `src/modules/torrent/seedr_health.rs` (Role: general, Lines: 141)
+### `src/modules/torrent/seedr_health.rs` (Role: general, Lines: 147)
 - **Responsibility**: Core general logic in src/modules/torrent/seedr_health.rs
 - **Imports**: use anyhow :: Context , use reqwest :: blocking :: Client , use std :: time :: Duration , use super :: api , use super :: queue :: { self , QueueState } , use super :: scheduler , use super :: seedr :: { load_pending_magnet , remove_pending_magnet } , use super :: seedr_tasks , use crate :: notify :: config :: TelegramConfig 
 - **Public Functions & Signatures**:
@@ -1518,7 +1539,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn record_active_health (config : & TelegramConfig)
   ```
 
-### `src/modules/torrent/seedr_reaper.rs` (Role: general, Lines: 131)
+### `src/modules/torrent/seedr_reaper.rs` (Role: general, Lines: 136)
 - **Responsibility**: Core general logic in src/modules/torrent/seedr_reaper.rs
 - **Imports**: use std :: collections :: HashSet , use super :: seedr_tasks :: { base_key , fetch_live_list , load_local_tasks , tasks_dir } 
 - **Public Functions & Signatures**:
@@ -1538,15 +1559,15 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn retry_candidates (client : & Client , config : & TelegramConfig)
   ```
 
-### `src/modules/torrent/seedr_tasks/index.rs` (Role: general, Lines: 98)
+### `src/modules/torrent/seedr_tasks/index.rs` (Role: general, Lines: 104)
 - **Responsibility**: Core general logic in src/modules/torrent/seedr_tasks/index.rs
 - **Imports**: use std :: collections :: HashSet , use super :: SeedrCloudList 
 
-### `src/modules/torrent/seedr_tasks/tests.rs` (Role: general, Lines: 99)
+### `src/modules/torrent/seedr_tasks/tests.rs` (Role: general, Lines: 101)
 - **Responsibility**: Core general logic in src/modules/torrent/seedr_tasks/tests.rs
 - **Imports**: use super :: * 
 
-### `src/modules/torrent/seedr_tasks.rs` (Role: general, Lines: 328)
+### `src/modules/torrent/seedr_tasks.rs` (Role: general, Lines: 349)
 - **Responsibility**: Core general logic in src/modules/torrent/seedr_tasks.rs
 - **Imports**: use serde :: Deserialize , use std :: path :: { Path , PathBuf } , pub (crate) use index :: { base_key , normalize , LiveIndex } 
 - **Types & Enums**:

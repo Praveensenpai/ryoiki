@@ -191,15 +191,21 @@ pub fn delete_torrent(
     Ok(())
 }
 
-/// Best-effort lookup of a torrent's known total size by hash.
+/// Best-effort lookup of a torrent's metadata by hash.
 #[must_use]
-pub fn get_torrent_size(hash: &str, base_url: &str) -> Option<u64> {
+pub fn get_torrent_info(hash: &str, base_url: &str) -> Option<TorrentInfo> {
     let client = Client::builder()
         .timeout(std::time::Duration::from_secs(5))
         .build()
         .ok()?;
     let torrents = get_torrents(&client, base_url, Some(hash)).ok()?;
-    let torrent = torrents.into_iter().next()?;
+    torrents.into_iter().next()
+}
+
+/// Best-effort lookup of a torrent's known total size by hash.
+#[must_use]
+pub fn get_torrent_size(hash: &str, base_url: &str) -> Option<u64> {
+    let torrent = get_torrent_info(hash, base_url)?;
     u64::try_from(torrent.total_size).ok()
 }
 

@@ -27,6 +27,20 @@ fn test_parse_magnet_with_dn() {
 }
 
 #[test]
+fn test_parse_magnet_empty_dn_returns_none() {
+    let mag = "magnet:?xt=urn:btih:4838793ee3eb7bf4b7cb657ca86d8820d418bc85&dn=";
+    let (parsed_hash, dn) = parse_magnet(mag);
+    assert_eq!(
+        parsed_hash.as_deref(),
+        Some("4838793ee3eb7bf4b7cb657ca86d8820d418bc85")
+    );
+    assert!(dn.is_none(), "empty dn= must not produce Some(\"\")");
+
+    let mag_with_tr = "magnet:?xt=urn:btih:4838793ee3eb7bf4b7cb657ca86d8820d418bc85&dn=%20%20&tr=udp://tracker.example:6969";
+    assert!(parse_magnet(mag_with_tr).1.is_none());
+}
+
+#[test]
 fn test_url_decode() {
     assert_eq!(url_decode("Hello%20World%2BTest"), "Hello World+Test");
     assert_eq!(url_decode("Title%20%5B1080p%5D"), "Title [1080p]");
