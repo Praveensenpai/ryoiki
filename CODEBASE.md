@@ -659,7 +659,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn is_timer_active () -> bool
   ```
 
-### `src/modules/media/audio/remux.rs` (Role: general, Lines: 187)
+### `src/modules/media/audio/remux.rs` (Role: general, Lines: 201)
 - **Responsibility**: Core general logic in src/modules/media/audio/remux.rs
 - **Imports**: use anyhow :: { Context , Result } , use std :: path :: { Path , PathBuf } , use std :: process :: Command 
 - **Public Functions & Signatures**:
@@ -698,11 +698,27 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn process_queue (dubstrip_bin : & Path) -> Result < super :: AudioStripSummary >
   ```
 
+### `src/modules/media/audio/subtitles.rs` (Role: general, Lines: 315)
+- **Responsibility**: Core general logic in src/modules/media/audio/subtitles.rs
+- **Imports**: use anyhow :: { Context , Result } , use serde :: Deserialize , use std :: path :: Path , use std :: process :: Command 
+- **Types & Enums**:
+  ```rust
+  pub struct SubtitlePlan
+  ```
+- **Public Functions & Signatures**:
+  ```rust
+  fn needs_strip (& self) -> bool
+  fn is_kept_subtitle_language (tag : Option < & str >) -> bool
+  fn parse_subtitle_plan (raw_json : & [u8]) -> Option < SubtitlePlan >
+  fn probe_subtitle_plan (path : & Path) -> Option < SubtitlePlan >
+  fn strip_unwanted_subtitles (path : & Path) -> Result < bool >
+  ```
+
 ### `src/modules/media/audio/tests.rs` (Role: general, Lines: 45)
 - **Responsibility**: Core general logic in src/modules/media/audio/tests.rs
 - **Imports**: use super :: * 
 
-### `src/modules/media/audio.rs` (Role: general, Lines: 190)
+### `src/modules/media/audio.rs` (Role: general, Lines: 191)
 - **Responsibility**: Core general logic in src/modules/media/audio.rs
 - **Imports**: pub use cli :: { handle_cli , AudioSubcommand } , use colored :: Colorize , use std :: path :: { Path , PathBuf } 
 - **Types & Enums**:
@@ -750,7 +766,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/modules/media/heuristic/tests.rs
 - **Imports**: use super :: * 
 
-### `src/modules/media/heuristic.rs` (Role: general, Lines: 366)
+### `src/modules/media/heuristic.rs` (Role: general, Lines: 373)
 - **Responsibility**: Core general logic in src/modules/media/heuristic.rs
 - **Imports**: use super :: { ClassificationEngine , MediaInfo , MediaType } , use std :: path :: Path 
 - **Public Functions & Signatures**:
@@ -928,13 +944,22 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn setup (runner : & mut Runner , non_interactive : bool) -> Result < () >
   ```
 
-### `src/modules/media/organizer/junk.rs` (Role: general, Lines: 119)
-- **Responsibility**: Core general logic in src/modules/media/organizer/junk.rs
-- **Imports**: use crate :: modules :: media :: { MediaInfo , MediaType } 
+### `src/modules/media/organizer/grouping.rs` (Role: general, Lines: 78)
+- **Responsibility**: Core general logic in src/modules/media/organizer/grouping.rs
+- **Imports**: use std :: collections :: BTreeMap , use std :: path :: { Path , PathBuf } 
 - **Public Functions & Signatures**:
   ```rust
-  fn is_skippable_extra (info : & MediaInfo , raw_name : & str) -> bool
-  fn is_skippable_extra_name (path : & std :: path :: Path) -> bool
+  fn is_structural_dir (name : & str) -> bool
+  fn group_videos_by_series (target : & Path , files : Vec < PathBuf > ,) -> BTreeMap < PathBuf , Vec < PathBuf > >
+  ```
+
+### `src/modules/media/organizer/junk.rs` (Role: general, Lines: 243)
+- **Responsibility**: Core general logic in src/modules/media/organizer/junk.rs
+- **Imports**: use std :: path :: { Component , Path } , use crate :: modules :: media :: probe :: MediaProbe , use crate :: modules :: media :: { MediaInfo , MediaType } 
+- **Public Functions & Signatures**:
+  ```rust
+  fn is_skippable_extra (info : & MediaInfo , raw_path : & str , probe : Option < & MediaProbe >) -> bool
+  fn is_skippable_extra_name (path : & Path) -> bool
   ```
 
 ### `src/modules/media/organizer/pathing.rs` (Role: general, Lines: 290)
@@ -970,12 +995,11 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/modules/media/organizer/tests.rs
 - **Imports**: use super :: * , use crate :: modules :: media :: ClassificationEngine 
 
-### `src/modules/media/organizer.rs` (Role: general, Lines: 397)
+### `src/modules/media/organizer.rs` (Role: general, Lines: 331)
 - **Responsibility**: Core general logic in src/modules/media/organizer.rs
-- **Imports**: pub use cleanup :: { cleanup_torrent_source , resolve_torrent_source } , pub use cli :: { run_organize_cli , setup } , use junk :: is_skippable_extra , pub use pathing :: { calculate_dest_dir , is_video_file , perform_move , resolve_unique_dest_path } , use specials :: assign_unique_special_numbers , use anyhow :: { Context , Result } , use colored :: Colorize , use reqwest :: blocking :: Client , use std :: fs , use std :: path :: { Path , PathBuf } , use super :: ai :: { classify_media_ai , classify_media_batch } , use super :: heuristic :: classify_media_heuristic , use super :: probe :: MediaProbe , use super :: { MediaType , OrganizeResult } , use crate :: modules :: torrent :: api :: TorrentInfo , use std :: collections :: { BTreeMap , HashMap } 
+- **Imports**: pub use cleanup :: { cleanup_torrent_source , resolve_torrent_source } , pub use cli :: { run_organize_cli , setup } , use grouping :: group_videos_by_series , # [cfg (test)] pub use grouping :: is_structural_dir , use junk :: is_skippable_extra , pub use pathing :: { calculate_dest_dir , is_video_file , perform_move , resolve_unique_dest_path } , use specials :: assign_unique_special_numbers , use anyhow :: { Context , Result } , use colored :: Colorize , use reqwest :: blocking :: Client , use std :: fs , use std :: path :: { Path , PathBuf } , use super :: ai :: { classify_media_ai , classify_media_batch } , use super :: heuristic :: classify_media_heuristic , use super :: probe :: MediaProbe , use super :: { MediaType , OrganizeResult } , use crate :: modules :: torrent :: api :: TorrentInfo , use std :: collections :: HashMap 
 - **Public Functions & Signatures**:
   ```rust
-  fn organize_file (file_path : & Path , client : & Client , api_key : Option < & str > , dry_run : bool ,) -> Result < OrganizeResult >
   fn execute_file_organize (file_path : & Path , media_info : super :: MediaInfo , probe : Option < & MediaProbe > , dry_run : bool ,) -> Result < OrganizeResult >
   fn organize_path (target : & Path , client : & Client , api_key : Option < & str > , dry_run : bool ,) -> Result < Vec < OrganizeResult > >
   fn find_videos_recursive (dir : & Path , list : & mut Vec < PathBuf >) -> Result < () >

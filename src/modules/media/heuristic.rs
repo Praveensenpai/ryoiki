@@ -11,8 +11,8 @@ pub fn classify_media_heuristic(raw_name: &str) -> MediaInfo {
 
     let clean_stem = strip_tracker_prefixes(stem);
     let resolution = extract_resolution(&clean_stem);
-    let is_extra = is_extra_content(raw_name);
     let (season, episode) = extract_season_episode(&clean_stem);
+    let is_extra = is_extra_content(raw_name, season);
     let year = extract_year(&clean_stem);
     let language = extract_language(&clean_stem);
 
@@ -67,14 +67,21 @@ fn is_anime_marker(input: &str, language: Option<&str>) -> bool {
             .any(|m| input.to_ascii_lowercase().contains(m))
 }
 
-fn is_extra_content(input: &str) -> bool {
+fn is_extra_content(input: &str, season: Option<u32>) -> bool {
     let lower = input.to_ascii_lowercase();
-    lower.contains("[sp")
+    if lower.contains("[sp")
         || lower.contains("ncop")
         || lower.contains("nced")
         || lower.contains("menu")
         || lower.contains("extra")
         || lower.contains("pv")
+    {
+        return true;
+    }
+    let has_trailer_token = lower
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|token| matches!(token, "trailer" | "trailers" | "teaser" | "teasers"));
+    has_trailer_token && season.is_none_or(|s| s == 0)
 }
 
 fn extract_extra_desc(input: &str) -> Option<String> {

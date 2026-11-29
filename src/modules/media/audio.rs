@@ -8,6 +8,7 @@ pub mod remux;
 pub mod retry_timer;
 pub mod strip;
 pub mod strip_queue;
+pub mod subtitles;
 
 pub use cli::{handle_cli, AudioSubcommand};
 use colored::Colorize;

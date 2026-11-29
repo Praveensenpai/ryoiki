@@ -45,12 +45,26 @@ pub fn apply_language(multi_path: &Path, language: &str) -> Result<PathBuf> {
 
 /// Runs the copy remux into a temporary path, cleaning up on failure.
 fn run_ffmpeg(input: &Path, index: u32, temp: &Path) -> Result<()> {
-    let status = Command::new("ffmpeg")
-        .args(["-y", "-v", "error", "-i"])
+    let sub_plan = super::subtitles::probe_subtitle_plan(input);
+    let mut cmd = Command::new("ffmpeg");
+    cmd.args(["-y", "-v", "error", "-i"])
         .arg(input)
-        .args(["-map", "0:v", "-map"])
-        .arg(format!("0:{index}"))
-        .args(["-map", "0:s?", "-c", "copy"])
+        .args(["-map", "0:v?", "-map"])
+        .arg(format!("0:{index}"));
+
+    match sub_plan {
+        Some(plan) => {
+            for sub_idx in plan.kept_indices {
+                cmd.args(["-map", &format!("0:{sub_idx}")]);
+            }
+        }
+        None => {
+            cmd.args(["-map", "0:s?"]);
+        }
+    }
+
+    let status = cmd
+        .args(["-map", "0:t?", "-c", "copy"])
         .arg(temp)
         .status()
         .context("Failed to spawn ffmpeg")?;

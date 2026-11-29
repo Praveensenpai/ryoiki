@@ -1,5 +1,6 @@
 pub mod cleanup;
 pub mod cli;
+pub mod grouping;
 pub mod junk;
 pub mod pathing;
 pub mod resolution;
@@ -7,6 +8,9 @@ pub mod specials;
 
 pub use cleanup::{cleanup_torrent_source, resolve_torrent_source};
 pub use cli::{run_organize_cli, setup};
+use grouping::group_videos_by_series;
+#[cfg(test)]
+pub use grouping::is_structural_dir;
 use junk::is_skippable_extra;
 pub use pathing::{calculate_dest_dir, is_video_file, perform_move, resolve_unique_dest_path};
 use specials::assign_unique_special_numbers;
@@ -22,20 +26,7 @@ use super::heuristic::classify_media_heuristic;
 use super::probe::MediaProbe;
 use super::{MediaType, OrganizeResult};
 use crate::modules::torrent::api::TorrentInfo;
-use std::collections::{BTreeMap, HashMap};
-
-pub fn organize_file(
-    file_path: &Path,
-    client: &Client,
-    api_key: Option<&str>,
-    dry_run: bool,
-) -> Result<OrganizeResult> {
-    let classified = classify_video_files(&[file_path.to_path_buf()], client, api_key, None);
-    let Some((_, info, probe)) = classified.into_iter().next() else {
-        anyhow::bail!("Failed to classify file: {}", file_path.display());
-    };
-    execute_file_organize(file_path, info, probe.as_ref(), dry_run)
-}
+use std::collections::HashMap;
 
 fn classify_video_files(
     files: &[PathBuf],
@@ -169,6 +160,13 @@ pub fn execute_file_organize(
 
     perform_move(file_path, &dest_path)?;
 
+    if let Err(err) = super::audio::subtitles::strip_unwanted_subtitles(&dest_path) {
+        eprintln!(
+            "  ⚠️ Subtitle filter skipped for {}: {err}",
+            dest_path.display()
+        );
+    }
+
     let has_multiple_audio = probe.is_none_or(super::probe::needs_language_decision);
     let is_anime = matches!(media_info.media_type, MediaType::Anime);
     let (final_dest, multi_path, audio_summary) = if has_multiple_audio {
@@ -215,10 +213,15 @@ pub fn organize_path(
 
     if target.is_file() {
         if is_video_file(target) {
-            let res = organize_file(target, client, api_key, dry_run)?;
-            results.push(res);
-            if !dry_run {
-                crate::modules::jellyfin::api::refresh_library_async();
+            let classified = classify_video_files(&[target.to_path_buf()], client, api_key, None);
+            if let Some((vf, info, probe)) = classified.into_iter().next() {
+                if !is_skippable_extra(&info, &vf.to_string_lossy(), probe.as_ref()) {
+                    let res = execute_file_organize(&vf, info, probe.as_ref(), dry_run)?;
+                    results.push(res);
+                    if !dry_run {
+                        crate::modules::jellyfin::api::refresh_library_async();
+                    }
+                }
             }
         }
         return Ok(results);
@@ -242,7 +245,9 @@ pub fn organize_path(
             .and_then(|n| n.to_str())
             .filter(|n| !n.trim().is_empty());
         let mut classified = classify_video_files(&group, client, api_key, context);
-        classified.retain(|(vf, info, _)| !is_skippable_extra(info, &vf.to_string_lossy()));
+        classified.retain(|(vf, info, probe)| {
+            !is_skippable_extra(info, &vf.to_string_lossy(), probe.as_ref())
+        });
         assign_unique_special_numbers(&mut classified);
         for (vf, info, probe) in classified {
             match execute_file_organize(&vf, info, probe.as_ref(), dry_run) {
@@ -274,77 +279,6 @@ pub fn find_videos_recursive(dir: &Path, list: &mut Vec<PathBuf>) -> Result<()> 
         }
     }
     Ok(())
-}
-
-/// Directory names that describe a structural subfolder of a release rather
-/// than a separate series. Videos inside them belong to their parent series.
-fn is_structural_dir(name: &str) -> bool {
-    let lower = name.trim().to_ascii_lowercase();
-    lower.starts_with("season")
-        || matches!(
-            lower.as_str(),
-            "extra"
-                | "extras"
-                | "special"
-                | "specials"
-                | "sp"
-                | "menu"
-                | "menus"
-                | "ncop"
-                | "nced"
-                | "scan"
-                | "scans"
-                | "bonus"
-                | "creditless"
-                | "ost"
-                | "soundtrack"
-                | "cm"
-                | "cms"
-                | "pv"
-                | "pvs"
-                | "trailer"
-                | "trailers"
-        )
-}
-
-/// Resolves the series directory a video belongs to.
-///
-/// The series directory is the top-level folder directly under the release root,
-/// or the release root itself. Structural subfolders (`EXTRA`, `Specials`,
-/// `Season N`) do not start a new series: videos inside them stay with their
-/// parent, so an abbreviated filename cannot spawn a phantom sibling show.
-fn series_dir_for(target: &Path, file: &Path) -> PathBuf {
-    let fallback = || file.parent().map_or_else(PathBuf::new, Path::to_path_buf);
-    let Ok(rel) = file.strip_prefix(target) else {
-        return fallback();
-    };
-    let mut comps = rel.components();
-    let Some(first) = comps.next() else {
-        return target.to_path_buf();
-    };
-    if comps.next().is_none() {
-        return target.to_path_buf();
-    }
-    let name = first.as_os_str().to_string_lossy();
-    if is_structural_dir(&name) {
-        target.to_path_buf()
-    } else {
-        target.join(first.as_os_str())
-    }
-}
-
-/// Groups video files by the series they belong to.
-///
-/// Distinct series (a show and its spin-off) end up in separate groups so they
-/// are classified in separate AI batches. A flat torrent, and a series with
-/// structural subfolders, collapse into a single group.
-fn group_videos_by_series(target: &Path, files: Vec<PathBuf>) -> BTreeMap<PathBuf, Vec<PathBuf>> {
-    let mut groups: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
-    for file in files {
-        let key = series_dir_for(target, &file);
-        groups.entry(key).or_default().push(file);
-    }
-    groups
 }
 
 /// Checks if the [Multi] sidecar exists for a given media file.
