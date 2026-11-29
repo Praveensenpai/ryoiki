@@ -3,6 +3,9 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+mod linger;
+pub use linger::ensure_user_linger;
+
 pub fn install_hooks(bin_path: &Path) {
     if super::session::ensure_shared_state_dir() {
         println!("  ✔ Prepared shared login state at /var/lib/ryoiki");
@@ -10,6 +13,9 @@ pub fn install_hooks(bin_path: &Path) {
         println!(
             "  ⚠ Could not prepare /var/lib/ryoiki; login state falls back to per-user state dirs"
         );
+    }
+    if let Some(user) = ensure_user_linger() {
+        println!("  ✔ Enabled systemd user lingering for {user}");
     }
     install_boot_service(bin_path);
     install_pam_hook(bin_path);

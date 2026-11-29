@@ -1606,7 +1606,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn format_seedr_tasks_section (tasks : & [SeedrTaskState]) -> String
   ```
 
-### `src/modules/torrent/telegram.rs` (Role: general, Lines: 143)
+### `src/modules/torrent/telegram.rs` (Role: general, Lines: 146)
 - **Responsibility**: Core general logic in src/modules/torrent/telegram.rs
 - **Imports**: use anyhow :: Result , use std :: fs , use std :: io :: { self , Write } , use std :: path :: Path , use std :: process :: Command , pub use crate :: notify :: TelegramConfig , use crate :: runner :: Runner 
 - **Public Functions & Signatures**:
@@ -1679,9 +1679,17 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn save_to (& self , config_dir : & Path) -> Result < () >
   ```
 
-### `src/notify/hooks.rs` (Role: general, Lines: 360)
+### `src/notify/hooks/linger.rs` (Role: general, Lines: 54)
+- **Responsibility**: Core general logic in src/notify/hooks/linger.rs
+- **Imports**: use std :: process :: Command 
+- **Public Functions & Signatures**:
+  ```rust
+  fn ensure_user_linger () -> Option < String >
+  ```
+
+### `src/notify/hooks.rs` (Role: general, Lines: 366)
 - **Responsibility**: Core general logic in src/notify/hooks.rs
-- **Imports**: use std :: fmt :: Write as _ , use std :: fs , use std :: path :: Path , use std :: process :: Command 
+- **Imports**: use std :: fmt :: Write as _ , use std :: fs , use std :: path :: Path , use std :: process :: Command , pub use linger :: ensure_user_linger 
 - **Public Functions & Signatures**:
   ```rust
   fn install_hooks (bin_path : & Path)

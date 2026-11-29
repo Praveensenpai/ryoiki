@@ -106,6 +106,9 @@ pub fn install_bot_service(home: &str) -> Result<()> {
     );
 
     fs::write(&service_file, content)?;
+    if let Some(user) = crate::notify::hooks::ensure_user_linger() {
+        println!("  ✔ Enabled systemd user lingering for {user}");
+    }
     let _ = Command::new("systemctl")
         .args(["--user", "daemon-reload"])
         .output();
