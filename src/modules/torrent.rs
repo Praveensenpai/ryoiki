@@ -10,6 +10,7 @@ pub mod cli;
 pub mod dedup;
 pub mod history;
 pub mod notify;
+pub mod prefs;
 pub mod queue;
 pub mod report;
 pub mod scheduler;
@@ -20,6 +21,8 @@ pub mod seedr_reaper;
 pub mod seedr_retry;
 pub mod seedr_tasks;
 pub mod telegram;
+
+pub(crate) use prefs::{apply_credentials, apply_default_preferences, insert_into_section};
 
 /// Sets up qBittorrent server directly with Docker without compose files.
 pub fn setup(runner: &mut Runner, non_interactive: bool) -> Result<()> {
@@ -119,111 +122,6 @@ fn hash_password(password: &str) -> Result<String> {
     }
 
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-}
-
-pub(crate) fn insert_into_section(lines: &mut Vec<String>, section: &str, entries: &[&str]) {
-    if let Some(idx) = lines.iter().position(|l| l.trim() == section) {
-        for (offset, entry) in entries.iter().enumerate() {
-            lines.insert(idx + 1 + offset, (*entry).to_string());
-        }
-    } else {
-        lines.push(section.to_string());
-        for entry in entries {
-            lines.push((*entry).to_string());
-        }
-    }
-}
-
-fn apply_default_preferences(config_dir: &Path, tg_installed: bool) -> Result<()> {
-    let conf_dir = config_dir.join("qBittorrent");
-    fs::create_dir_all(&conf_dir)?;
-    let conf_path = conf_dir.join("qBittorrent.conf");
-
-    let existing = if conf_path.exists() {
-        fs::read_to_string(&conf_path).unwrap_or_default()
-    } else {
-        String::new()
-    };
-
-    let bt_defaults = [
-        "Session\\DefaultSavePath=/downloads/",
-        "Session\\TempPath=/downloads/incomplete/",
-        "Session\\TempPathEnabled=true",
-        "Session\\Preallocation=true",
-        "Session\\AddExtensionToIncompleteFiles=true",
-        "Session\\UseUnwantedFolder=true",
-        "Session\\DisableAutoTMMByDefault=false",
-        "Session\\DisableAutoTMMTriggers\\CategoryChanged=false",
-        "Session\\DisableAutoTMMTriggers\\DefaultSavePathChanged=false",
-        "Session\\DisableAutoTMMTriggers\\CategorySavePathChanged=false",
-        "Session\\UseCategoryPathsInManualMode=false",
-        "Session\\TorrentBackupEnabled=false",
-        "Session\\FinishedTorrentBackupDirectoryEnabled=false",
-        "Session\\DiskCacheSize=64",
-    ];
-
-    let pref_defaults = [
-        "Downloads\\PreAllocation=true",
-        "Downloads\\SavePath=/downloads/",
-        "Downloads\\TempPath=/downloads/incomplete/",
-        "Downloads\\TempPathEnabled=true",
-        "Downloads\\UseIncompleteExtension=true",
-        "WebUI\\AuthSubnetWhitelist=127.0.0.1/32, ::1/128, 172.17.0.1/32",
-        "WebUI\\AuthSubnetWhitelistEnabled=true",
-        "MemoryWorkingSetLimit=256",
-    ];
-
-    let app_defaults = ["MemoryWorkingSetLimit=256"];
-
-    let mut lines: Vec<String> = existing
-        .lines()
-        .filter(|l| {
-            !bt_defaults.iter().any(|d| {
-                let prefix = d.split('=').next().unwrap_or("");
-                l.starts_with(prefix)
-            }) && !pref_defaults.iter().any(|d| {
-                let prefix = d.split('=').next().unwrap_or("");
-                l.starts_with(prefix)
-            }) && !app_defaults.iter().any(|d| {
-                let prefix = d.split('=').next().unwrap_or("");
-                l.starts_with(prefix)
-            })
-        })
-        .map(ToString::to_string)
-        .collect();
-
-    insert_into_section(&mut lines, "[Application]", &app_defaults);
-    insert_into_section(&mut lines, "[BitTorrent]", &bt_defaults);
-    insert_into_section(&mut lines, "[Preferences]", &pref_defaults);
-    telegram::configure_autorun(&mut lines, tg_installed);
-
-    fs::write(&conf_path, lines.join("\n") + "\n")?;
-    Ok(())
-}
-
-fn apply_credentials(config_dir: &Path, username: &str, password_hash: &str) -> Result<()> {
-    let conf_dir = config_dir.join("qBittorrent");
-    fs::create_dir_all(&conf_dir)?;
-    let conf_path = conf_dir.join("qBittorrent.conf");
-
-    let existing = if conf_path.exists() {
-        fs::read_to_string(&conf_path).unwrap_or_default()
-    } else {
-        String::new()
-    };
-
-    let mut lines: Vec<String> = existing
-        .lines()
-        .filter(|l| !l.starts_with("WebUI\\Username=") && !l.starts_with("WebUI\\Password_PBKDF2="))
-        .map(ToString::to_string)
-        .collect();
-
-    let u_entry = format!("WebUI\\Username={username}");
-    let p_entry = format!("WebUI\\Password_PBKDF2=\"{password_hash}\"");
-    insert_into_section(&mut lines, "[Preferences]", &[&u_entry, &p_entry]);
-
-    fs::write(&conf_path, lines.join("\n") + "\n")?;
-    Ok(())
 }
 
 fn start_container(

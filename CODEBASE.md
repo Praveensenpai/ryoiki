@@ -1445,6 +1445,10 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn notify_magnet_queued (result : & MagnetResult , magnet : & str , config : & TelegramConfig)
   ```
 
+### `src/modules/torrent/prefs.rs` (Role: general, Lines: 135)
+- **Responsibility**: Core general logic in src/modules/torrent/prefs.rs
+- **Imports**: use anyhow :: Result , use std :: fs , use std :: path :: Path , use super :: telegram 
+
 ### `src/modules/torrent/queue/tests.rs` (Role: general, Lines: 284)
 - **Responsibility**: Core general logic in src/modules/torrent/queue/tests.rs
 - **Imports**: use super :: * , use std :: sync :: Arc , use std :: thread 
@@ -1616,9 +1620,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn configure_autorun (lines : & mut Vec < String > , enabled : bool)
   ```
 
-### `src/modules/torrent.rs` (Role: general, Lines: 397)
+### `src/modules/torrent.rs` (Role: general, Lines: 295)
 - **Responsibility**: Core general logic in src/modules/torrent.rs
-- **Imports**: use crate :: runner :: Runner , use anyhow :: { bail , Context , Result } , use colored :: Colorize , use std :: fs , use std :: io :: { self , BufRead , Write } , use std :: path :: Path 
+- **Imports**: use crate :: runner :: Runner , use anyhow :: { bail , Context , Result } , use colored :: Colorize , use std :: fs , use std :: io :: { self , BufRead , Write } , use std :: path :: Path , pub (crate) use prefs :: { apply_credentials , apply_default_preferences , insert_into_section } 
 - **Public Functions & Signatures**:
   ```rust
   fn setup (runner : & mut Runner , non_interactive : bool) -> Result < () >
