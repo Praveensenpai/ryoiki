@@ -1679,15 +1679,17 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn save_to (& self , config_dir : & Path) -> Result < () >
   ```
 
-### `src/notify/hooks/linger.rs` (Role: general, Lines: 54)
+### `src/notify/hooks/linger.rs` (Role: general, Lines: 178)
 - **Responsibility**: Core general logic in src/notify/hooks/linger.rs
-- **Imports**: use std :: process :: Command 
+- **Imports**: use std :: fs , use std :: path :: { Path , PathBuf } , use std :: process :: Command 
 - **Public Functions & Signatures**:
   ```rust
+  fn resolve_target_home () -> String
+  fn remove_superseded_user_unit (name : & str)
   fn ensure_user_linger () -> Option < String >
   ```
 
-### `src/notify/hooks.rs` (Role: general, Lines: 366)
+### `src/notify/hooks.rs` (Role: general, Lines: 345)
 - **Responsibility**: Core general logic in src/notify/hooks.rs
 - **Imports**: use std :: fmt :: Write as _ , use std :: fs , use std :: path :: Path , use std :: process :: Command , pub use linger :: ensure_user_linger 
 - **Public Functions & Signatures**:
@@ -1839,13 +1841,14 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn validate_prune (threshold : u8 , target : u8) -> Result < () >
   ```
 
-### `src/settings/store.rs` (Role: general, Lines: 84)
+### `src/settings/store.rs` (Role: general, Lines: 171)
 - **Responsibility**: Core general logic in src/settings/store.rs
 - **Imports**: use anyhow :: { Context , Result } , use std :: fs , use std :: path :: { Path , PathBuf } , use super :: model :: Settings 
 - **Public Functions & Signatures**:
   ```rust
   fn config_dir () -> PathBuf
   fn path () -> PathBuf
+  fn candidate_paths () -> Vec < PathBuf >
   fn load () -> Result < Settings >
   fn load_or_default () -> Settings
   fn save (settings : & Settings) -> Result < PathBuf >
