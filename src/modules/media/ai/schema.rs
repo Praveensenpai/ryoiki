@@ -80,11 +80,12 @@ fn build_media_info(schema: &AiOutputSchema, raw_name: &str) -> MediaInfo {
 
     let clean_name = resolve_clean_name(schema, media_type, raw_name);
     let lower = raw_name.to_ascii_lowercase();
-    let is_extra = schema.is_extra.unwrap_or(false)
-        || lower.contains("extra")
-        || lower.contains("[sp")
-        || lower.contains("ncop")
-        || lower.contains("nced");
+    let is_extra = schema.is_extra.unwrap_or_else(|| {
+        lower.contains("extra")
+            || lower.contains("[sp")
+            || lower.contains("ncop")
+            || lower.contains("nced")
+    });
 
     let franchise = schema
         .franchise
@@ -385,7 +386,7 @@ mod tests {
             "is_extra": false,
             "clean_name": "K-ON!: Ura-On! - E01 [Japanese] [1080p].mkv"
         }"#;
-        let info = parse_ai_json(json_text, "Ura-On.01.mkv")?;
+        let info = parse_ai_json(json_text, "[Group] K-ON! [SP01] Extra Ura-On.01.mkv")?;
         assert_eq!(info.title, "K-ON!: Ura-On!");
         assert_eq!(info.franchise.as_deref(), Some("K-ON!"));
         assert!(!info.is_extra);

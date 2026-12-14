@@ -498,9 +498,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn setup (runner : & mut Runner) -> Result < () >
   ```
 
-### `src/modules/media/ai/batch.rs` (Role: general, Lines: 49)
+### `src/modules/media/ai/batch.rs` (Role: general, Lines: 46)
 - **Responsibility**: Core general logic in src/modules/media/ai/batch.rs
-- **Imports**: use anyhow :: Result , use reqwest :: blocking :: Client , use std :: collections :: HashMap , use super :: super :: probe :: MediaProbe , use super :: super :: MediaInfo , use super :: client :: send_ai_prompt , use super :: prompt :: build_batch_prompt , use super :: schema :: parse_batch_ai_json 
+- **Imports**: use anyhow :: Result , use reqwest :: blocking :: Client , use std :: collections :: HashMap , use super :: super :: probe :: MediaProbe , use super :: super :: MediaInfo , use super :: client :: send_ai_prompt , use super :: prompt :: build_batch_prompt_with_probes , use super :: schema :: parse_batch_ai_json 
 - **Public Functions & Signatures**:
   ```rust
   fn classify_media_batch (client : & Client , api_key : Option < & str > , items : & [(& str , Option < & MediaProbe >)] , series_context : Option < & str > ,) -> Result < HashMap < String , MediaInfo > >
@@ -517,17 +517,17 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn send_gemini_prompt (client : & Client , api_key : & str , prompt : & str) -> Result < String >
   ```
 
-### `src/modules/media/ai/prompt.rs` (Role: general, Lines: 166)
+### `src/modules/media/ai/prompt.rs` (Role: general, Lines: 199)
 - **Responsibility**: Core general logic in src/modules/media/ai/prompt.rs
 - **Imports**: use super :: super :: probe :: MediaProbe , use std :: fmt :: Write 
 - **Public Functions & Signatures**:
   ```rust
   fn build_single_prompt (raw_name : & str , probe : Option < & MediaProbe >) -> String
-  fn build_batch_prompt (raw_names : & [& str] , probe : Option < & MediaProbe > , series_context : Option < & str > ,) -> String
+  fn build_batch_prompt_with_probes (items : & [(& str , Option < & MediaProbe >)] , series_context : Option < & str > ,) -> String
   fn format_probe_context (probe : Option < & MediaProbe >) -> String
   ```
 
-### `src/modules/media/ai/schema.rs` (Role: general, Lines: 394)
+### `src/modules/media/ai/schema.rs` (Role: general, Lines: 395)
 - **Responsibility**: Core general logic in src/modules/media/ai/schema.rs
 - **Imports**: use anyhow :: { Context , Result } , use serde :: Deserialize , use std :: fmt :: Write as _ , use std :: path :: Path , use super :: super :: { ClassificationEngine , MediaInfo , MediaType } 
 - **Types & Enums**:

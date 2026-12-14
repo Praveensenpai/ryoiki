@@ -14,10 +14,11 @@ pub fn build_single_prompt(raw_name: &str, probe: Option<&MediaProbe>) -> String
         3. Anime classification: If Japanese anime, animation, OVA, or anime movie, classify 'media_type' as \"anime\".\n\
         4. Clean title: Strip release groups, websites, resolution, and year from 'title' and 'franchise'.\n\
         5. Anime entry-based structure (NO Season 00 / Season 01 folders for anime):\n\
-           - For \"anime\", set 'title' to the EXACT AniList/MAL entry title (e.g. \"K-ON!\", \"K-ON!!\", \"K-ON!: Ura-On!\", \"K-ON!: Live House!\", \"K-ON! Movie\", \"Non Non Biyori Repeat\").\n\
-           - Set 'franchise' to the canonical parent franchise folder name so related entries group together (e.g. \"K-ON!\" for \"K-ON!\", \"K-ON!!\", \"K-ON!: Ura-On!\", \"K-ON!: Live House!\", \"K-ON! Movie\"; \"Non Non Biyori\" for \"Non Non Biyori Repeat\").\n\
-           - Named anime OVAs, Specials, and Movies (such as \"Ura-On!\", \"Live House!\", \"Keikaku!\", \"Original B Side Theater\") are their own AniList/MAL entries: set 'is_extra': false, 'season': 1 (or null for movies), 'episode': sequential 1..N (matching the special's real order, e.g. Theater 02 -> episode 2), and 'clean_name': \"<Entry Title> - E01 [Language] [1080p].ext\" (or \"<Entry Title> - E01 - Original B Side Theater 01 [Language] [1080p].ext\" for named special shorts, or \"<Entry Title> (YEAR) [Language] [1080p].ext\" for anime movies). NEVER put named anime entries into Season 00 or use S00E01.\n\
-           - Only non-entry BD/DVD bonus clips (NCOP, NCED, Menu, PV, CM, Trailer, Teaser, Scan, Cast Interview) get 'is_extra': true, 'season': 0, 'title' = parent franchise name, and 'clean_name': \"<Franchise> - Extra Name [Language] [1080p].ext\".\n\
+           - For \"anime\", set 'title' to the EXACT AniList/MAL entry title (e.g. \"K-ON!\", \"K-ON!!\", \"K-ON!: Ura-On!\", \"K-ON!!: Ura-On!!\", \"K-ON!: Live House!\", \"K-ON!!: Keikaku!\", \"K-ON! Movie\", \"Non Non Biyori Repeat\").\n\
+           - Set 'franchise' to the canonical parent franchise folder name so related entries group together (e.g. \"K-ON!\" for \"K-ON!\", \"K-ON!!\", \"K-ON!: Ura-On!\", \"K-ON!!: Ura-On!!\", \"K-ON!: Live House!\", \"K-ON!!: Keikaku!\", \"K-ON! Movie\"; \"Non Non Biyori\" for \"Non Non Biyori Repeat\").\n\
+           - Post-finale BD OVAs: BD releases often number OVA episodes directly after the TV broadcast count (e.g. K-ON! TV has 13 eps so ep 14 is \"K-ON!: Live House!\"; K-ON!! TV has 26 eps so ep 27 is \"K-ON!!: Keikaku!\"). Split those into their own OVA entry ('is_extra': false, 'episode': 1, 'season': 1).\n\
+           - Named & numbered special short series (e.g. \"Ura-On!\", \"Ura-On!!\", \"Original B Side Theater\", or 2-5 min SP01-SP09 / Extra / S00 shorts belonging to an AniList/MAL SPECIAL entry): set 'is_extra': false, 'title' = the special entry title (e.g. \"K-ON!!: Ura-On!!\"), 'franchise' = parent franchise, 'season': 1, 'episode': sequential 1..N, and 'clean_name': \"<Entry Title> - E01 [Language] [1080p].ext\" (or \"<Entry Title> (YEAR) [Language] [1080p].ext\" for anime movies). NEVER put AniList/MAL special/OVA entries into Extras or Season 00.\n\
+           - Only true non-entry BD/DVD bonus clips (NCOP, NCED, Menu, PV, CM, Trailer, Teaser, Scan, Cast Interview, Making Of) get 'is_extra': true, 'season': 0, 'title' = parent franchise name, and 'clean_name': \"<Franchise> - Extra Name [Language] [1080p].ext\".\n\
         6. Regular TV shows ('media_type': \"show\"): Keep 'franchise': null, group all seasons under the canonical show 'title', use 'season': 0 and 'is_extra': true for specials/extras with descriptive 'clean_name' (e.g. \"Title - S00E01 - Extra Name [Language] [1080p].ext\"), and \"Title - S01E01 [Language] [1080p].ext\" for episodes.\n\
         7. Distinct series must stay separate: Spin-offs, companion shorts, and bundled sibling series are NOT seasons of the main show. Keep their own 'title' (e.g. \"Room Camp\" is separate from \"Laid-Back Camp\"; \"Heya Camp\" is separate from \"Yuru Camp\"). NEVER relabel a spin-off's episodes as the parent show's season.\n\
         \n\
@@ -30,18 +31,18 @@ pub fn build_single_prompt(raw_name: &str, probe: Option<&MediaProbe>) -> String
         - episode: integer episode number or null\n\
         - resolution: string e.g. \"1080p\", \"2160p\", \"720p\" or null\n\
         - language: string primary audio language capitalized (e.g. \"Malayalam\", \"Japanese\", \"English\", \"Tamil\", \"Hindi\", \"Multi\") or null\n\
-        - is_extra: boolean (true ONLY for non-entry BD/DVD bonus extras like NCOP, NCED, Menu, PV, CM, Trailer, Cast Interview; false for regular episodes, OVAs, movies, and named anime special entries like Ura-On!)\n\
+        - is_extra: boolean (true ONLY for non-entry BD/DVD bonus extras like NCOP, NCED, Menu, PV, CM, Trailer, Cast Interview; false for regular episodes, OVAs, movies, and named anime special entries like Ura-On! / Ura-On!!)\n\
         - clean_name: formatted filename with original file extension (e.g. \"K-ON! - E01 [Japanese] [1080p].mkv\", \"K-ON!: Ura-On! - E01 - Original B Side Theater 01 [Japanese] [1080p].mkv\", \"Title (2013) [Malayalam] [1080p].mkv\", or \"Show - S01E02 [English] [1080p].mkv\")"
     )
 }
 
 #[must_use]
-pub fn build_batch_prompt(
-    raw_names: &[&str],
-    probe: Option<&MediaProbe>,
+pub fn build_batch_prompt_with_probes(
+    items: &[(&str, Option<&MediaProbe>)],
     series_context: Option<&str>,
 ) -> String {
-    let probe_context = format_probe_context(probe);
+    let rep_probe = items.iter().find_map(|(_, p)| *p);
+    let probe_context = format_probe_context(rep_probe);
     let context_block = series_context.map_or_else(String::new, |name| {
         format!(
             "\nThis batch comes from the release folder \"{name}\". If a filename uses an \
@@ -50,8 +51,9 @@ pub fn build_batch_prompt(
         )
     });
     let mut files_list = String::new();
-    for (i, name) in raw_names.iter().enumerate() {
-        let _ = writeln!(files_list, "{}. \"{}\"", i + 1, name);
+    for (i, (name, probe)) in items.iter().enumerate() {
+        let probe_tag = format_item_probe_tag(*probe);
+        let _ = writeln!(files_list, "{}. \"{name}\"{probe_tag}", i + 1);
     }
 
     format!(
@@ -61,19 +63,19 @@ pub fn build_batch_prompt(
         {probe_context}\
         CRITICAL INSTRUCTIONS:\n\
         1. Keep 'media_type' and 'language' consistent across related files.\n\
-           - For \"anime\": set 'franchise' consistently to the canonical parent franchise name (e.g. \"K-ON!\", \"Non Non Biyori\") across all entries, while setting each file's 'title' to its EXACT AniList/MAL entry title (e.g. \"K-ON!\", \"K-ON!!\", \"K-ON!: Ura-On!\", \"K-ON!: Live House!\", \"K-ON! Movie\", \"Non Non Biyori Repeat\"). NEVER collapse anime sequels, OVAs, or named specials into Season 00 / Season 02!\n\
+           - For \"anime\": set 'franchise' consistently to the canonical parent franchise name (e.g. \"K-ON!\", \"Non Non Biyori\") across all entries, while setting each file's 'title' to its EXACT AniList/MAL entry title (e.g. \"K-ON!\", \"K-ON!!\", \"K-ON!: Ura-On!\", \"K-ON!!: Ura-On!!\", \"K-ON!: Live House!\", \"K-ON!!: Keikaku!\", \"K-ON! Movie\", \"Non Non Biyori Repeat\"). NEVER collapse anime sequels, OVAs, or named specials into Season 00 / Season 02!\n\
            - For \"show\": keep 'franchise': null and unify 'title' across all seasons.\n\
         1b. Distinct series must stay separate: Spin-offs, companion shorts, and bundled sibling series are NOT seasons of the main show. Keep their own 'title' (e.g. \"Room Camp\" separate from \"Laid-Back Camp\"; \"Heya Camp\" separate from \"Yuru Camp\") and their own episode numbering. NEVER relabel a spin-off's episodes as the parent show's season.\n\
-        2. Deduce episode numbers sequentially within each entry (e.g. Original B Side Theater 01 -> episode 1, Theater 02 -> episode 2; Live House! -> episode 1).\n\
-        3. Named anime OVAs, Specials, and Movies (e.g. \"Ura-On!\", \"Live House!\", \"Keikaku!\", \"Original B Side Theater\"):\n\
-           - Set 'is_extra': false, 'title': the exact entry title (e.g. \"K-ON!: Ura-On!\", \"K-ON!: Live House!\"), 'franchise': parent franchise (e.g. \"K-ON!\"), 'season': 1 (or null for movies).\n\
+        2. Check canonical TV episode counts & per-file durations: BD releases often number post-finale OVAs right after the TV count (e.g. K-ON! TV=13 eps -> ep 14 is \"K-ON!: Live House!\"; K-ON!! TV=26 eps -> ep 27 is \"K-ON!!: Keikaku!\"). Split those post-finale ~23m OVAs into their own OVA entry ('is_extra': false, 'episode': 1, 'season': 1).\n\
+        3. Named & numbered anime OVAs, Specials, and Movies (including 2-5 min SP01-SP09 / Extra / S00 shorts that correspond to an AniList/MAL SPECIAL entry like \"K-ON!: Ura-On!\" or \"K-ON!!: Ura-On!!\"):\n\
+           - Set 'is_extra': false, 'title': the exact AniList/MAL entry title (e.g. \"K-ON!!: Ura-On!!\", \"K-ON!!: Keikaku!\"), 'franchise': parent franchise (e.g. \"K-ON!\"), 'season': 1 (or null for movies), and sequential 'episode': 1..N.\n\
            - Use clean_name: \"<Entry Title> - E01 [Language] [Resolution].ext\" (or \"<Entry Title> - E01 - <Subtitle> [Language] [Resolution].ext\" for named special shorts, or \"<Entry Title> (YEAR) [Language] [Resolution].ext\" for movies).\n\
-        4. Non-entry BD/DVD bonus extras (NCOP, NCED, Menus, PVs, CMs, Trailers, Teasers, Scans, Cast Interviews):\n\
+        4. True non-entry BD/DVD bonus extras ONLY (NCOP, NCED, Menus, PVs, CMs, Trailers, Teasers, Scans, Cast Interviews, Making Of):\n\
            - Set 'is_extra': true, 'season': 0, and assign distinct 'episode' numbers.\n\
            - For anime bonus extras, set 'title' and 'franchise' to the parent franchise and use unique clean_name: \"<Franchise> - <Extra Name> [Language] [Resolution].ext\".\n\
            - For TV show specials, use clean_name: \"Title - S00E01 - <Extra Name> [Language] [Resolution].ext\". NEVER give different bonus files identical clean_name!\n\
-        5. Regular episodes: for anime use \"<Entry Title> - E01 [Language] [Resolution].ext\"; for TV shows use \"Title - S01E01 [Language] [Resolution].ext\".\n\
-        6. Return a JSON ARRAY of objects, one for each input file in order:\n\
+        5. Regular episodes: for anime use \"<Entry Title> - E01 [Language] [Resolution].ext\"; for TV shows use \"Title - S01E01 [Language] [1080p].ext\".\n\
+        6. Return a JSON ARRAY of objects, one for each input file in order (use the exact filename inside quotes as \"raw_name\", without the duration tag):\n\
         [\n\
           {{\n\
             \"raw_name\": \"exact input filename\",\n\
@@ -90,6 +92,27 @@ pub fn build_batch_prompt(
           }}\n\
         ]"
     )
+}
+
+fn format_item_probe_tag(probe: Option<&MediaProbe>) -> String {
+    let Some(p) = probe else {
+        return String::new();
+    };
+    let mut parts = Vec::new();
+    if let Some(mins) = p.duration_mins {
+        parts.push(format!("~{mins}m"));
+    }
+    if let Some(lang) = &p.primary_language {
+        parts.push(lang.clone());
+    }
+    if let Some(res) = &p.resolution {
+        parts.push(res.clone());
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", parts.join(", "))
+    }
 }
 
 #[must_use]
@@ -129,6 +152,16 @@ pub fn format_probe_context(probe: Option<&MediaProbe>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn build_batch_prompt(
+        raw_names: &[&str],
+        probe: Option<&MediaProbe>,
+        series_context: Option<&str>,
+    ) -> String {
+        let items: Vec<(&str, Option<&MediaProbe>)> =
+            raw_names.iter().map(|&n| (n, probe)).collect();
+        build_batch_prompt_with_probes(&items, series_context)
+    }
 
     #[test]
     fn test_batch_prompt_includes_series_context() {
