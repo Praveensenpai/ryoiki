@@ -517,7 +517,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn send_gemini_prompt (client : & Client , api_key : & str , prompt : & str) -> Result < String >
   ```
 
-### `src/modules/media/ai/prompt.rs` (Role: general, Lines: 143)
+### `src/modules/media/ai/prompt.rs` (Role: general, Lines: 166)
 - **Responsibility**: Core general logic in src/modules/media/ai/prompt.rs
 - **Imports**: use super :: super :: probe :: MediaProbe , use std :: fmt :: Write 
 - **Public Functions & Signatures**:
@@ -527,7 +527,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn format_probe_context (probe : Option < & MediaProbe >) -> String
   ```
 
-### `src/modules/media/ai/schema.rs` (Role: general, Lines: 359)
+### `src/modules/media/ai/schema.rs` (Role: general, Lines: 394)
 - **Responsibility**: Core general logic in src/modules/media/ai/schema.rs
 - **Imports**: use anyhow :: { Context , Result } , use serde :: Deserialize , use std :: fmt :: Write as _ , use std :: path :: Path , use super :: super :: { ClassificationEngine , MediaInfo , MediaType } 
 - **Types & Enums**:
@@ -766,7 +766,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/modules/media/heuristic/tests.rs
 - **Imports**: use super :: * 
 
-### `src/modules/media/heuristic.rs` (Role: general, Lines: 373)
+### `src/modules/media/heuristic.rs` (Role: general, Lines: 374)
 - **Responsibility**: Core general logic in src/modules/media/heuristic.rs
 - **Imports**: use super :: { ClassificationEngine , MediaInfo , MediaType } , use std :: path :: Path 
 - **Public Functions & Signatures**:
@@ -953,7 +953,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn group_videos_by_series (target : & Path , files : Vec < PathBuf > ,) -> BTreeMap < PathBuf , Vec < PathBuf > >
   ```
 
-### `src/modules/media/organizer/junk.rs` (Role: general, Lines: 243)
+### `src/modules/media/organizer/junk.rs` (Role: general, Lines: 244)
 - **Responsibility**: Core general logic in src/modules/media/organizer/junk.rs
 - **Imports**: use std :: path :: { Component , Path } , use crate :: modules :: media :: probe :: MediaProbe , use crate :: modules :: media :: { MediaInfo , MediaType } 
 - **Public Functions & Signatures**:
@@ -962,7 +962,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn is_skippable_extra_name (path : & Path) -> bool
   ```
 
-### `src/modules/media/organizer/pathing.rs` (Role: general, Lines: 290)
+### `src/modules/media/organizer/pathing.rs` (Role: general, Lines: 304)
 - **Responsibility**: Core general logic in src/modules/media/organizer/pathing.rs
 - **Imports**: use anyhow :: { Context , Result } , use std :: fs , use std :: path :: { Path , PathBuf } , use crate :: modules :: media :: { MediaInfo , MediaType } 
 - **Public Functions & Signatures**:
@@ -975,7 +975,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn perform_move (src : & Path , dst : & Path) -> Result < () >
   ```
 
-### `src/modules/media/organizer/resolution.rs` (Role: general, Lines: 66)
+### `src/modules/media/organizer/resolution.rs` (Role: general, Lines: 67)
 - **Responsibility**: Core general logic in src/modules/media/organizer/resolution.rs
 - **Imports**: use crate :: modules :: media :: probe :: normalize_resolution , use crate :: modules :: media :: MediaInfo 
 - **Public Functions & Signatures**:
@@ -983,7 +983,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn apply_canonical_resolution (info : & mut MediaInfo)
   ```
 
-### `src/modules/media/organizer/specials.rs` (Role: general, Lines: 147)
+### `src/modules/media/organizer/specials.rs` (Role: general, Lines: 148)
 - **Responsibility**: Core general logic in src/modules/media/organizer/specials.rs
 - **Imports**: use std :: path :: PathBuf , use super :: super :: probe :: MediaProbe , use super :: super :: MediaInfo 
 - **Public Functions & Signatures**:
@@ -991,7 +991,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn assign_unique_special_numbers (classified : & mut [(PathBuf , MediaInfo , Option < MediaProbe >)])
   ```
 
-### `src/modules/media/organizer/tests.rs` (Role: general, Lines: 173)
+### `src/modules/media/organizer/tests.rs` (Role: general, Lines: 177)
 - **Responsibility**: Core general logic in src/modules/media/organizer/tests.rs
 - **Imports**: use super :: * , use crate :: modules :: media :: ClassificationEngine 
 
@@ -1246,7 +1246,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/modules/media/trash.rs
 - **Imports**: pub use entry :: { TrashEntry , TrashKind } , pub use ops :: { list_all , purge_entry , purge_expired , restore_entry , trash_local , trash_remote } 
 
-### `src/modules/media.rs` (Role: general, Lines: 148)
+### `src/modules/media.rs` (Role: general, Lines: 150)
 - **Responsibility**: Core general logic in src/modules/media.rs
 - **Imports**: use colored :: Colorize , use serde :: { Deserialize , Serialize } , use std :: io :: IsTerminal , use std :: path :: { Path , PathBuf } 
 - **Types & Enums**:
@@ -1435,7 +1435,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn heal_record_paths (hash : & str , pairs : & [(PathBuf , PathBuf)]) -> Result < () >
   ```
 
-### `src/modules/torrent/notify.rs` (Role: general, Lines: 319)
+### `src/modules/torrent/notify.rs` (Role: general, Lines: 320)
 - **Responsibility**: Core general logic in src/modules/torrent/notify.rs
 - **Imports**: use anyhow :: { Context , Result } , use reqwest :: blocking :: Client , use std :: thread :: sleep , use std :: time :: Duration , use super :: api :: { self , TorrentInfo } , use super :: telegram :: TelegramConfig , use crate :: modules :: media :: OrganizeResult , use crate :: modules :: torrent :: cli :: MagnetResult , use crate :: modules :: torrent :: dedup , use crate :: notify :: client :: escape_html , use crate :: notify :: style 
 - **Public Functions & Signatures**:

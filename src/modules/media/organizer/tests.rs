@@ -55,6 +55,7 @@ fn test_adjust_single_audio_replaces_multi_with_probed_lang() {
     let mut info = super::super::MediaInfo {
         media_type: MediaType::Show,
         title: "Anime Show".to_string(),
+        franchise: None,
         year: Some(2024),
         season: Some(1),
         episode: Some(1),
@@ -87,6 +88,7 @@ fn test_adjust_single_audio_unknown_lang_replaces_multi_with_original() {
     let mut info = super::super::MediaInfo {
         media_type: MediaType::Movie,
         title: "Indie Film".to_string(),
+        franchise: None,
         year: Some(2023),
         season: None,
         episode: None,
@@ -115,6 +117,7 @@ fn test_adjust_multi_audio_ensures_multi_tag() {
     let mut info = super::super::MediaInfo {
         media_type: MediaType::Movie,
         title: "Blockbuster".to_string(),
+        franchise: None,
         year: Some(2024),
         season: None,
         episode: None,
@@ -149,6 +152,7 @@ fn test_same_language_dual_track_is_not_multi() {
     let mut info = super::super::MediaInfo {
         media_type: MediaType::Movie,
         title: "Video".to_string(),
+        franchise: None,
         year: Some(2026),
         season: None,
         episode: None,

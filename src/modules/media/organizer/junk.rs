@@ -117,6 +117,7 @@ mod tests {
             MediaInfo {
                 media_type,
                 title: "Show".to_string(),
+                franchise: None,
                 year: None,
                 season: Some(0),
                 episode: Some(1),

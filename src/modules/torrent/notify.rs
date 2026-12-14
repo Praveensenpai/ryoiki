@@ -290,6 +290,7 @@ mod tests {
             media_info: MediaInfo {
                 media_type: MediaType::Movie,
                 title: "Video".to_string(),
+                franchise: None,
                 year: Some(2026),
                 season: None,
                 episode: None,

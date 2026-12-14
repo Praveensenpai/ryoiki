@@ -46,6 +46,7 @@ pub fn classify_media_heuristic(raw_name: &str) -> MediaInfo {
     MediaInfo {
         media_type,
         title,
+        franchise: None,
         year,
         season,
         episode,

@@ -9,6 +9,8 @@ use super::super::{ClassificationEngine, MediaInfo, MediaType};
 pub struct AiOutputSchema {
     pub media_type: String,
     pub title: String,
+    #[serde(default)]
+    pub franchise: Option<String>,
     pub year: Option<u32>,
     pub season: Option<u32>,
     pub episode: Option<u32>,
@@ -23,6 +25,8 @@ pub struct AiBatchItemSchema {
     pub raw_name: String,
     pub media_type: String,
     pub title: String,
+    #[serde(default)]
+    pub franchise: Option<String>,
     pub year: Option<u32>,
     pub season: Option<u32>,
     pub episode: Option<u32>,
@@ -49,6 +53,7 @@ pub fn parse_batch_ai_json(json_text: &str) -> Result<Vec<(String, MediaInfo)>> 
         let single_schema = AiOutputSchema {
             media_type: item.media_type,
             title: item.title,
+            franchise: item.franchise,
             year: item.year,
             season: item.season,
             episode: item.episode,
@@ -81,9 +86,17 @@ fn build_media_info(schema: &AiOutputSchema, raw_name: &str) -> MediaInfo {
         || lower.contains("ncop")
         || lower.contains("nced");
 
+    let franchise = schema
+        .franchise
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+
     MediaInfo {
         media_type,
         title: schema.title.clone(),
+        franchise,
         year: schema.year,
         season: schema.season,
         episode: schema.episode,
@@ -354,6 +367,28 @@ mod tests {
         assert_eq!(info.title, "Kantara");
         assert_eq!(info.year, Some(2022));
         assert_eq!(info.language.as_deref(), Some("Kannada"));
+        assert_eq!(info.franchise, None);
+        Ok(())
+    }
+
+    #[test]
+    fn test_parse_ai_json_preserves_anime_franchise_and_entry() -> Result<()> {
+        let json_text = r#"{
+            "media_type": "anime",
+            "title": "K-ON!: Ura-On!",
+            "franchise": "K-ON!",
+            "year": 2009,
+            "season": 1,
+            "episode": 1,
+            "resolution": "1080p",
+            "language": "Japanese",
+            "is_extra": false,
+            "clean_name": "K-ON!: Ura-On! - E01 [Japanese] [1080p].mkv"
+        }"#;
+        let info = parse_ai_json(json_text, "Ura-On.01.mkv")?;
+        assert_eq!(info.title, "K-ON!: Ura-On!");
+        assert_eq!(info.franchise.as_deref(), Some("K-ON!"));
+        assert!(!info.is_extra);
         Ok(())
     }
 }

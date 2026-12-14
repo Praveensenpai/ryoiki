@@ -29,6 +29,7 @@ mod tests {
         MediaInfo {
             media_type: MediaType::Anime,
             title: "Show".to_string(),
+            franchise: None,
             year: None,
             season: Some(1),
             episode: Some(1),

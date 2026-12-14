@@ -55,6 +55,8 @@ impl std::fmt::Display for ClassificationEngine {
 pub struct MediaInfo {
     pub media_type: MediaType,
     pub title: String,
+    #[serde(default)]
+    pub franchise: Option<String>,
     pub year: Option<u32>,
     pub season: Option<u32>,
     pub episode: Option<u32>,

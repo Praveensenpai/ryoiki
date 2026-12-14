@@ -45,21 +45,25 @@ pub fn calculate_dest_dir(info: &MediaInfo) -> PathBuf {
             parent.join(format!("Season {season:02}"))
         }
         MediaType::Anime => {
+            let anime_root = base.join("anime");
+            let franchise_key = info
+                .franchise
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(&info.title);
+            let parent = resolve_series_dir(&anime_root, &sanitize_folder_segment(franchise_key));
             if info.is_extra {
-                let parent = resolve_series_dir(&base.join("anime"), &info.title);
-                let season = info.season.unwrap_or(0);
-                parent.join(format!("Season {season:02}"))
-            } else if info.season.is_some() || info.episode.is_some() {
-                let parent = resolve_series_dir(&base.join("anime"), &info.title);
-                parent.join(format!("Season {:02}", info.season.unwrap_or(1)))
+                parent.join("Extras")
             } else {
-                let folder = info
-                    .year
-                    .map_or_else(|| info.title.clone(), |y| format!("{} ({y})", info.title));
-                base.join("anime").join(folder)
+                parent.join(sanitize_folder_segment(&info.title))
             }
         }
     }
+}
+
+fn sanitize_folder_segment(name: &str) -> String {
+    name.trim().replace(['/', '\\'], "-")
 }
 
 pub fn resolve_series_dir(parent_category: &Path, title: &str) -> PathBuf {
@@ -214,6 +218,7 @@ mod tests {
         MediaInfo {
             media_type: MediaType::Anime,
             title: title.to_string(),
+            franchise: None,
             year: None,
             season,
             episode: Some(1),
@@ -269,17 +274,26 @@ mod tests {
     }
 
     #[test]
-    fn test_calculate_dest_dir_tv_and_anime_extras() {
+    fn test_calculate_dest_dir_tv_and_anime_entries() {
         let mut anime_extra = mock_info(
             "Shirokuma Cafe",
-            "Shirokuma Cafe - S00E01 - Menu 01.mkv",
-            None,
+            "Shirokuma Cafe - Cast Interview.mkv",
+            Some(0),
         );
         anime_extra.is_extra = true;
-        assert!(calculate_dest_dir(&anime_extra).ends_with("anime/Shirokuma Cafe/Season 00"));
+        assert!(calculate_dest_dir(&anime_extra).ends_with("anime/Shirokuma Cafe/Extras"));
 
-        let anime_regular = mock_info("Shirokuma Cafe", "Shirokuma Cafe - S01E01.mkv", Some(1));
-        assert!(calculate_dest_dir(&anime_regular).ends_with("anime/Shirokuma Cafe/Season 01"));
+        let mut anime_main = mock_info("K-ON!", "K-ON! - E01.mkv", Some(1));
+        anime_main.franchise = Some("K-ON!".to_string());
+        assert!(calculate_dest_dir(&anime_main).ends_with("anime/K-ON!/K-ON!"));
+
+        let mut anime_special = mock_info("K-ON!: Ura-On!", "K-ON!: Ura-On! - E01.mkv", Some(1));
+        anime_special.franchise = Some("K-ON!".to_string());
+        assert!(calculate_dest_dir(&anime_special).ends_with("anime/K-ON!/K-ON!: Ura-On!"));
+
+        let mut show_regular = mock_info("Breaking Bad", "Breaking Bad - S01E01.mkv", Some(1));
+        show_regular.media_type = MediaType::Show;
+        assert!(calculate_dest_dir(&show_regular).ends_with("shows/Breaking Bad/Season 01"));
 
         let mut movie_extra = mock_info("Inception", "Inception (2010).mkv", None);
         movie_extra.media_type = MediaType::Movie;
