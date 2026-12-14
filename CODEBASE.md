@@ -1551,7 +1551,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn handle_seedr_failure (hash : Option < & str > , error : & str , config : & TelegramConfig ,) -> Result < () >
   ```
 
-### `src/modules/torrent/seedr_eviction.rs` (Role: general, Lines: 259)
+### `src/modules/torrent/seedr_eviction.rs` (Role: general, Lines: 355)
 - **Responsibility**: Core general logic in src/modules/torrent/seedr_eviction.rs
 - **Imports**: use std :: collections :: HashSet , use std :: path :: Path , use super :: scheduler , use super :: seedr , use super :: seedr_tasks :: { self , base_key } 
 - **Public Functions & Signatures**:

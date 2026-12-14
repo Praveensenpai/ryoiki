@@ -86,24 +86,93 @@ pub(crate) fn clear_all_cloud_items() -> Result<Vec<String>, String> {
 ///
 /// `seedr-dl delete` only removes folders/files and silently leaves `torrents`
 /// entries intact, so torrent-type items must use `func=delete` with
-/// `type: "torrent"`.
+/// `type: "torrent"`. If the cached OAuth token expired, delegates a lightweight
+/// `seedr-dl list --json` call to refresh `auth.json` and retries once.
 pub(crate) fn delete_cloud_torrent(id: u64) -> Result<(), String> {
+    let token = read_seedr_access_token()?;
+    match post_delete_cloud_torrent(id, &token) {
+        Ok(()) => Ok(()),
+        Err(DeleteCloudError::AuthExpired(_)) => {
+            refresh_seedr_token_via_cli()?;
+            let fresh_token = read_seedr_access_token()?;
+            post_delete_cloud_torrent(id, &fresh_token).map_err(DeleteCloudError::into_message)
+        }
+        Err(other) => Err(other.into_message()),
+    }
+}
+
+enum DeleteCloudError {
+    AuthExpired(String),
+    Other(String),
+}
+
+impl DeleteCloudError {
+    fn into_message(self) -> String {
+        match self {
+            Self::AuthExpired(msg) | Self::Other(msg) => msg,
+        }
+    }
+}
+
+fn read_seedr_access_token() -> Result<String, String> {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
     let auth_path = Path::new(&home).join(".config/seedr-dl/auth.json");
     let raw = std::fs::read_to_string(&auth_path)
         .map_err(|e| format!("Failed to read seedr-dl auth.json: {e}"))?;
     let parsed: serde_json::Value =
         serde_json::from_str(&raw).map_err(|e| format!("Invalid seedr-dl auth.json: {e}"))?;
-    let token = parsed["access_token"]
+    parsed["access_token"]
         .as_str()
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| "Missing access_token in seedr-dl auth.json".to_string())?;
+        .map(str::to_string)
+        .ok_or_else(|| "Missing access_token in seedr-dl auth.json".to_string())
+}
 
+fn refresh_seedr_token_via_cli() -> Result<(), String> {
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
+    let bin = Path::new(&home).join(".local/bin/seedr-dl");
+    let exe = if bin.exists() {
+        bin.to_string_lossy().into_owned()
+    } else {
+        "seedr-dl".to_string()
+    };
+    let out = std::process::Command::new(exe)
+        .args(["list", "--json"])
+        .output()
+        .map_err(|e| format!("Failed to refresh Seedr token via seedr-dl: {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        Err(format!("seedr-dl token refresh failed: {}", stderr.trim()))
+    }
+}
+
+fn is_seedr_auth_error(status: reqwest::StatusCode, body: Option<&serde_json::Value>) -> bool {
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        return true;
+    }
+    let Some(json) = body else {
+        return false;
+    };
+    ["error", "reason_phrase"].iter().any(|field| {
+        json.get(*field)
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|val| {
+                let lower = val.to_ascii_lowercase();
+                lower.contains("access_denied")
+                    || lower.contains("invalid_token")
+                    || lower.contains("expired_token")
+            })
+    })
+}
+
+fn post_delete_cloud_torrent(id: u64, token: &str) -> Result<(), DeleteCloudError> {
     let delete_arr = serde_json::json!([{ "type": "torrent", "id": id.to_string() }]).to_string();
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .build()
-        .map_err(|e| format!("HTTP client error: {e}"))?;
+        .map_err(|e| DeleteCloudError::Other(format!("HTTP client error: {e}")))?;
     let resp = client
         .post("https://www.seedr.cc/oauth_test/resource.php")
         .form(&[
@@ -112,17 +181,35 @@ pub(crate) fn delete_cloud_torrent(id: u64) -> Result<(), String> {
             ("delete_arr", delete_arr.as_str()),
         ])
         .send()
-        .map_err(|e| format!("Seedr API delete failed: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(format!("Seedr API returned HTTP {}", resp.status()));
+        .map_err(|e| DeleteCloudError::Other(format!("Seedr API delete failed: {e}")))?;
+
+    let status = resp.status();
+    let text = resp
+        .text()
+        .map_err(|e| DeleteCloudError::Other(format!("Seedr API read failed: {e}")))?;
+    let parsed: Option<serde_json::Value> = serde_json::from_str(&text).ok();
+
+    if is_seedr_auth_error(status, parsed.as_ref()) {
+        return Err(DeleteCloudError::AuthExpired(format!(
+            "Seedr API returned auth error ({status}): {text}"
+        )));
     }
-    let body: serde_json::Value = resp
-        .json()
-        .map_err(|e| format!("Invalid Seedr API response: {e}"))?;
+    if !status.is_success() {
+        return Err(DeleteCloudError::Other(format!(
+            "Seedr API returned HTTP {status}"
+        )));
+    }
+    let Some(body) = parsed else {
+        return Err(DeleteCloudError::Other(format!(
+            "Invalid Seedr API response: {text}"
+        )));
+    };
     if body["result"].as_bool() == Some(true) || body["success"].as_bool() == Some(true) {
         Ok(())
     } else {
-        Err(format!("Seedr API rejected torrent delete: {body}"))
+        Err(DeleteCloudError::Other(format!(
+            "Seedr API rejected torrent delete: {body}"
+        )))
     }
 }
 
@@ -255,5 +342,14 @@ mod tests {
         assert!(targets.iter().any(|t| t.name == "folder-Manual.Done"));
         assert!(targets.iter().any(|t| t.name == "folder-Manual.Payload"));
         assert!(!targets.iter().any(|t| t.name == "Still.Caching"));
+    }
+
+    #[test]
+    fn detects_seedr_auth_errors_on_401_and_access_denied() {
+        assert!(is_seedr_auth_error(reqwest::StatusCode::UNAUTHORIZED, None));
+        let denied = serde_json::json!({"error": "access_denied"});
+        assert!(is_seedr_auth_error(reqwest::StatusCode::OK, Some(&denied)));
+        let ok = serde_json::json!({"result": true});
+        assert!(!is_seedr_auth_error(reqwest::StatusCode::OK, Some(&ok)));
     }
 }
