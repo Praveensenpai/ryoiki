@@ -1,6 +1,7 @@
+use super::multi::{collect_language_options, collect_multi_files, collect_siblings};
 use super::{
-    apply_language, decisions, find_videos_recursive, fs, get_jellyfin_media_dir, is_video_file,
-    language_tag_of, probe, update_decision_store, Colorize, Path, PathBuf, Result,
+    apply_language, decisions, fs, get_jellyfin_media_dir, is_video_file, language_tag_of,
+    update_decision_store, Colorize, Path, PathBuf, Result,
 };
 
 /// Interactive picker: list `[Multi]` files, let the user choose one and a
@@ -75,62 +76,6 @@ pub fn interactive_assign() -> Result<()> {
     assign_chosen(&multi_path, &chosen, parent, &base_key, &multi_name)
 }
 
-fn collect_multi_files(root: &Path) -> Vec<PathBuf> {
-    let mut videos = Vec::new();
-    if root.is_dir() {
-        let _ = find_videos_recursive(root, &mut videos);
-    } else if is_video_file(root) {
-        videos.push(root.to_path_buf());
-    }
-    let mut multis: Vec<PathBuf> = videos
-        .into_iter()
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.to_ascii_lowercase().contains("[multi]"))
-        })
-        .collect();
-    multis.sort();
-    multis
-}
-
-fn collect_language_options(multi_path: &Path, parent: &Path, base_key: &str) -> Vec<String> {
-    let mut langs: Vec<String> = Vec::new();
-    if let Some(probe) = probe::probe_media_file(multi_path) {
-        for l in &probe.audio_languages {
-            if !langs.iter().any(|x| x.eq_ignore_ascii_case(l)) {
-                langs.push(l.clone());
-            }
-        }
-    }
-    if let Ok(entries) = fs::read_dir(parent) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if !p.is_file() || !is_video_file(&p) {
-                continue;
-            }
-            let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
-                continue;
-            };
-            if decisions::decision_key(name) != base_key {
-                continue;
-            }
-            if name.to_ascii_lowercase().contains("[multi]") {
-                continue;
-            }
-            if let Some(lang) = language_tag_of(name) {
-                if !lang.eq_ignore_ascii_case("multi")
-                    && !lang.eq_ignore_ascii_case("original")
-                    && !langs.iter().any(|x| x.eq_ignore_ascii_case(&lang))
-                {
-                    langs.push(lang);
-                }
-            }
-        }
-    }
-    langs
-}
-
 fn read_usize() -> usize {
     use std::io::{self, BufRead};
     let mut buf = String::new();
@@ -183,32 +128,13 @@ fn assign_chosen(
 ) -> Result<()> {
     let target_name = crate::modules::media::ai::ensure_language_in_clean_name(multi_name, chosen);
     let target_path = parent.join(&target_name);
-    let mut wrong: Vec<PathBuf> = Vec::new();
-    if let Ok(entries) = fs::read_dir(parent) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if !p.is_file() || !is_video_file(&p) {
-                continue;
-            }
-            if p == multi_path || p == target_path {
-                continue;
-            }
-            let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
-                continue;
-            };
-            if decisions::decision_key(name) != *base_key {
-                continue;
-            }
-            if let Some(lang) = language_tag_of(name) {
-                if !lang.eq_ignore_ascii_case("multi")
-                    && !lang.eq_ignore_ascii_case("original")
-                    && !lang.eq_ignore_ascii_case(chosen)
-                {
-                    wrong.push(p);
-                }
-            }
-        }
-    }
+    let wrong: Vec<PathBuf> = collect_siblings(parent, base_key)
+        .into_iter()
+        .filter(|(lang, p)| {
+            p != multi_path && p != &target_path && !lang.eq_ignore_ascii_case(chosen)
+        })
+        .map(|(_, p)| p)
+        .collect();
     for w in &wrong {
         let _ = fs::remove_file(w);
         println!("  {} Removed {}", "✔".green(), w.display());
@@ -226,6 +152,6 @@ fn assign_chosen(
             multi_path.display()
         );
     }
-    update_decision_store(base_key, chosen, multi_name, multi_path);
+    update_decision_store(base_key, chosen, multi_name, None);
     Ok(())
 }

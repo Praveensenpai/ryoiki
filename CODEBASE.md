@@ -84,7 +84,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn handle_self_update () -> String
   ```
 
-### `src/bot/callbacks.rs` (Role: general, Lines: 325)
+### `src/bot/callbacks.rs` (Role: general, Lines: 328)
 - **Responsibility**: Core general logic in src/bot/callbacks.rs
 - **Imports**: use anyhow :: Result , use reqwest :: blocking :: Client , use super :: actions :: { execute_poweroff , execute_reboot } , use super :: client :: edit_message , use super :: maintenance :: { handle_bot_audio , handle_bot_check , handle_bot_organize , handle_bot_prune , handle_bot_sync , handle_bot_zombie , } , use super :: services :: { get_docker_containers , get_managed_services } , use super :: system :: collect_system_metrics , use super :: torrents :: render_torrent_report , use super :: ui :: { render_docker_view , render_maintenance_view , render_services_view , render_storage_view , render_system_view , render_unified_status , } , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style 
 - **Public Functions & Signatures**:
@@ -92,7 +92,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn handle_callback_query (client : & Client , config : & TelegramConfig , prompts : & crate :: bot :: prompts :: Prompts , data : & str , msg_id : i64 ,) -> Result < () >
   ```
 
-### `src/bot/client.rs` (Role: cli, Lines: 193)
+### `src/bot/client.rs` (Role: cli, Lines: 194)
 - **Responsibility**: Core cli logic in src/bot/client.rs
 - **Imports**: use anyhow :: { Context , Result } , use reqwest :: blocking :: Client , use serde_json :: json , use super :: types :: { FileResult , InlineKeyboardMarkup , TelegramResponse , Update } , use crate :: notify :: client :: finalize_telegram_message 
 - **Public Functions & Signatures**:
@@ -109,11 +109,29 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn download_telegram_file (client : & Client , token : & str , file_id : & str ,) -> Result < (String , Vec < u8 >) >
   ```
 
+### `src/bot/dub/render.rs` (Role: general, Lines: 286)
+- **Responsibility**: Core general logic in src/bot/dub/render.rs
+- **Imports**: use std :: path :: Path , use super :: super :: types :: { InlineKeyboardButton , InlineKeyboardMarkup } , use crate :: modules :: media :: audio :: assign :: { collect_language_options , find_multi_entry , list_multi_entries , resolve_original_hint , MultiEntry , } , use crate :: notify :: client :: escape_html , use crate :: notify :: style 
+- **Public Functions & Signatures**:
+  ```rust
+  fn render_dub_list (root : & Path , page : usize , filter : & str) -> (String , InlineKeyboardMarkup)
+  fn render_dub_detail (root : & Path , id : & str) -> (String , InlineKeyboardMarkup)
+  ```
+
+### `src/bot/dub.rs` (Role: general, Lines: 159)
+- **Responsibility**: Core general logic in src/bot/dub.rs
+- **Imports**: use reqwest :: blocking :: Client , use std :: path :: Path , use super :: client :: edit_message , use super :: types :: InlineKeyboardMarkup , use crate :: modules :: media :: audio :: assign :: { find_multi_entry , strip_or_assign_multi } , use crate :: modules :: media :: organizer :: pathing :: get_jellyfin_media_dir , use crate :: notify :: client :: escape_html , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style , pub use render :: { render_dub_detail , render_dub_list } 
+- **Public Functions & Signatures**:
+  ```rust
+  fn render_dub_command (filter : & str) -> (String , InlineKeyboardMarkup)
+  fn handle_dub_callback (client : & Client , config : & TelegramConfig , data : & str , msg_id : i64 ,) -> bool
+  ```
+
 ### `src/bot/gate.rs` (Role: general, Lines: 118)
 - **Responsibility**: Core general logic in src/bot/gate.rs
 - **Imports**: use reqwest :: blocking :: Client , use super :: access :: AccessControl , use super :: client :: { reply , reply_with_keyboard } , use super :: keyboards :: access_request_keyboard , use super :: router :: extract_command , use super :: types :: { Message , User } , use crate :: notify :: client :: escape_html , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style 
 
-### `src/bot/keyboards.rs` (Role: general, Lines: 279)
+### `src/bot/keyboards.rs` (Role: general, Lines: 282)
 - **Responsibility**: Core general logic in src/bot/keyboards.rs
 - **Imports**: use super :: types :: { InlineKeyboardButton , InlineKeyboardMarkup } 
 - **Public Functions & Signatures**:
@@ -166,7 +184,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn spawn_timeout < F > (prompts : & Prompts , hash : & str , timeout_secs : u64 , on_timeout : F) where F : FnOnce (i64) + Send + 'static ,
   ```
 
-### `src/bot/router/commands.rs` (Role: general, Lines: 359)
+### `src/bot/router/commands.rs` (Role: general, Lines: 383)
 - **Responsibility**: Core general logic in src/bot/router/commands.rs
 - **Imports**: use anyhow :: Result , use reqwest :: blocking :: Client , use super :: super :: actions :: { handle_auto_poweron , handle_charge_limit , handle_self_update } , use super :: super :: client :: { reply , reply_with_keyboard } , use super :: super :: keyboards :: { action_done_keyboard , help_keyboard } , use super :: super :: maintenance :: { handle_bot_audio , handle_bot_check , handle_bot_library , handle_bot_organize , handle_bot_prune , handle_bot_sync , handle_bot_zombie , } , use super :: super :: services :: { get_docker_containers , get_docker_logs , get_managed_services , restart_docker_container , restart_managed_service , } , use super :: super :: system :: collect_system_metrics , use super :: super :: torrents :: { handle_seedr_cmd , pause_all , render_torrent_report , resume_all } , use super :: super :: ui :: { render_docker_view , render_poweroff_confirm , render_reboot_confirm , render_services_view , render_storage_view , render_system_view , render_unified_status , } , use crate :: notify :: client :: escape_html , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style 
 
@@ -199,7 +217,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn restart_managed_service (name : & str) -> Result < String >
   ```
 
-### `src/bot/smoke_tests.rs` (Role: general, Lines: 375)
+### `src/bot/smoke_tests.rs` (Role: general, Lines: 378)
 - **Responsibility**: Core general logic in src/bot/smoke_tests.rs
 - **Imports**: use super :: actions :: handle_charge_limit , use super :: maintenance :: { handle_bot_audio , handle_bot_check } , use super :: router :: extract_command , use super :: services :: { get_docker_containers , get_docker_logs , get_managed_services , resolve_managed_unit , } , use super :: system :: collect_system_metrics , use super :: torrents :: { handle_seedr_cmd , render_torrent_report , seedr_magnet_target } , use super :: ui :: { render_docker_view , render_maintenance_view , render_poweroff_confirm , render_reboot_confirm , render_services_view , render_storage_view , render_system_view , } , use crate :: notify :: config :: TelegramConfig 
 
@@ -287,7 +305,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn make_progress_bar (pct : u8 , width : usize) -> String
   ```
 
-### `src/bot.rs` (Role: general, Lines: 84)
+### `src/bot.rs` (Role: general, Lines: 85)
 - **Responsibility**: Core general logic in src/bot.rs
 - **Imports**: use anyhow :: { Context , Result } , use reqwest :: blocking :: Client , use std :: time :: Duration , use crate :: notify :: config :: TelegramConfig 
 - **Public Functions & Signatures**:
@@ -592,17 +610,36 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn find_pending (id : & str) -> Option < PendingDecision >
   ```
 
-### `src/modules/media/audio/assign/interactive.rs` (Role: general, Lines: 231)
+### `src/modules/media/audio/assign/interactive.rs` (Role: general, Lines: 157)
 - **Responsibility**: Core general logic in src/modules/media/audio/assign/interactive.rs
-- **Imports**: use super :: { apply_language , decisions , find_videos_recursive , fs , get_jellyfin_media_dir , is_video_file , language_tag_of , probe , update_decision_store , Colorize , Path , PathBuf , Result , } 
+- **Imports**: use super :: multi :: { collect_language_options , collect_multi_files , collect_siblings } , use super :: { apply_language , decisions , fs , get_jellyfin_media_dir , is_video_file , language_tag_of , update_decision_store , Colorize , Path , PathBuf , Result , } 
 - **Public Functions & Signatures**:
   ```rust
   fn interactive_assign () -> Result < () >
   ```
 
-### `src/modules/media/audio/assign.rs` (Role: general, Lines: 247)
+### `src/modules/media/audio/assign/multi.rs` (Role: general, Lines: 289)
+- **Responsibility**: Core general logic in src/modules/media/audio/assign/multi.rs
+- **Imports**: use anyhow :: { Context , Result } , use std :: fs , use std :: path :: { Path , PathBuf } , use super :: super :: approval , use super :: super :: decisions , use super :: super :: remux :: apply_language , use super :: { language_tag_of , update_decision_store } , use crate :: modules :: media :: organizer :: find_videos_recursive , use crate :: modules :: media :: organizer :: pathing :: is_video_file , use crate :: modules :: media :: probe :: { self , MediaProbe } 
+- **Types & Enums**:
+  ```rust
+  pub struct MultiEntry
+  pub struct StripMultiReport
+  ```
+- **Public Functions & Signatures**:
+  ```rust
+  fn collect_multi_files (root : & Path) -> Vec < PathBuf >
+  fn collect_siblings (parent : & Path , base_key : & str) -> Vec < (String , PathBuf) >
+  fn collect_language_options (multi_path : & Path , parent : & Path , base_key : & str) -> Vec < String >
+  fn list_multi_entries (root : & Path) -> Vec < MultiEntry >
+  fn find_multi_entry (root : & Path , id : & str) -> Option < MultiEntry >
+  fn resolve_original_hint (entry : & MultiEntry , tracks : & [String]) -> Option < String >
+  fn strip_or_assign_multi (entry : & MultiEntry , language : & str) -> Result < StripMultiReport >
+  ```
+
+### `src/modules/media/audio/assign.rs` (Role: general, Lines: 235)
 - **Responsibility**: Core general logic in src/modules/media/audio/assign.rs
-- **Imports**: use anyhow :: { Context , Result } , use colored :: Colorize , use std :: fs , use std :: path :: { Path , PathBuf } , use super :: decisions , use super :: remux :: apply_language , use crate :: modules :: media :: audio :: decisions :: DecisionRecord , use crate :: modules :: media :: organizer :: find_videos_recursive , use crate :: modules :: media :: organizer :: pathing :: { get_jellyfin_media_dir , is_video_file } , use crate :: modules :: media :: probe , pub use interactive :: interactive_assign 
+- **Imports**: use anyhow :: { Context , Result } , use colored :: Colorize , use std :: fs , use std :: path :: { Path , PathBuf } , use super :: decisions , use super :: remux :: apply_language , use crate :: modules :: media :: audio :: decisions :: DecisionRecord , use crate :: modules :: media :: organizer :: pathing :: { get_jellyfin_media_dir , is_video_file } , use crate :: modules :: media :: probe , pub use interactive :: interactive_assign , pub use multi :: { collect_language_options , find_multi_entry , list_multi_entries , resolve_original_hint , strip_or_assign_multi , MultiEntry , } 
 - **Public Functions & Signatures**:
   ```rust
   fn handle_assign (path : & str , language : & str , keep_multi : bool , keep_siblings : bool , dry_run : bool ,) -> Result < () >

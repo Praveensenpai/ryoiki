@@ -160,6 +160,7 @@ pub fn set_commands(client: &Client, token: &str) -> Result<()> {
             {"command": "prune",      "description": "Archive cold or watched media"},
             {"command": "sync",       "description": "Refresh Jellyfin and cloud"},
             {"command": "audio",      "description": "Process queued audio removals"},
+            {"command": "dub",        "description": "Inspect & strip [Multi] audio files"},
             {"command": "check",      "description": "Audit installed CLI tools"},
             {"command": "charge",     "description": "Battery charge limit control"},
             {"command": "reboot",     "description": "Reboot the server"},

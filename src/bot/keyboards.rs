@@ -110,7 +110,10 @@ pub fn maintenance_keyboard() -> InlineKeyboardMarkup {
                 InlineKeyboardButton::primary("🔍 Audit Tools", "cb:check"),
                 InlineKeyboardButton::danger("🧟 Zombies", "cb:zombie"),
             ],
-            vec![InlineKeyboardButton::primary("🏠 Overview", "cb:status")],
+            vec![
+                InlineKeyboardButton::primary("✂️ Strip [Multi]", "cb:dub:list:1"),
+                InlineKeyboardButton::primary("🏠 Overview", "cb:status"),
+            ],
         ],
     }
 }

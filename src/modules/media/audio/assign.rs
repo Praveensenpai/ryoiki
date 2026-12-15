@@ -13,9 +13,16 @@ use std::path::{Path, PathBuf};
 use super::decisions;
 use super::remux::apply_language;
 use crate::modules::media::audio::decisions::DecisionRecord;
-use crate::modules::media::organizer::find_videos_recursive;
 use crate::modules::media::organizer::pathing::{get_jellyfin_media_dir, is_video_file};
 use crate::modules::media::probe;
+
+mod interactive;
+mod multi;
+pub use interactive::interactive_assign;
+pub use multi::{
+    collect_language_options, find_multi_entry, list_multi_entries, resolve_original_hint,
+    strip_or_assign_multi, MultiEntry,
+};
 
 /// Entry point for `ryoiki audio assign`.
 pub fn handle_assign(
@@ -44,34 +51,13 @@ pub fn handle_assign(
     let target_path = parent.join(&target_name);
 
     // Wrong-language siblings sharing the same base title.
-    let mut wrong_siblings: Vec<PathBuf> = Vec::new();
-    if let Ok(entries) = fs::read_dir(parent) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if !p.is_file() || !is_video_file(&p) {
-                continue;
-            }
-            if p == multi_path || p == target_path {
-                continue;
-            }
-            let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
-                continue;
-            };
-            if decisions::decision_key(name) != base_key {
-                continue;
-            }
-            let Some(lang) = language_tag_of(name) else {
-                continue;
-            };
-            if lang.eq_ignore_ascii_case("multi")
-                || lang.eq_ignore_ascii_case("original")
-                || lang.eq_ignore_ascii_case(language)
-            {
-                continue;
-            }
-            wrong_siblings.push(p);
-        }
-    }
+    let wrong_siblings: Vec<PathBuf> = multi::collect_siblings(parent, &base_key)
+        .into_iter()
+        .filter(|(lang, p)| {
+            p != &multi_path && p != &target_path && !lang.eq_ignore_ascii_case(language)
+        })
+        .map(|(_, p)| p)
+        .collect();
 
     println!("  {} Assigning language {}", "🗡️".cyan(), language.bold());
     println!("    Source [Multi]: {}", multi_path.display());
@@ -121,7 +107,12 @@ pub fn handle_assign(
     }
 
     // Keep the decision store consistent.
-    update_decision_store(&base_key, language, &multi_name, &multi_path);
+    let stored_multi = if keep_multi {
+        Some(multi_path.as_path())
+    } else {
+        None
+    };
+    update_decision_store(&base_key, language, &multi_name, stored_multi);
 
     Ok(())
 }
@@ -212,7 +203,7 @@ fn language_tag_of(name: &str) -> Option<String> {
     None
 }
 
-fn update_decision_store(base_key: &str, language: &str, title: &str, multi_path: &Path) {
+fn update_decision_store(base_key: &str, language: &str, title: &str, multi_path: Option<&Path>) {
     let Ok(mut store) = decisions::load() else {
         return;
     };
@@ -227,7 +218,7 @@ fn update_decision_store(base_key: &str, language: &str, title: &str, multi_path
         rec.decided_secs = now;
         rec.auto = false;
         rec.silenced = false;
-        rec.multi_path = Some(multi_path.to_path_buf());
+        rec.multi_path = multi_path.map(Path::to_path_buf);
     } else {
         store.history.push(DecisionRecord {
             id,
@@ -237,11 +228,8 @@ fn update_decision_store(base_key: &str, language: &str, title: &str, multi_path
             auto: false,
             silenced: false,
             created_secs: now,
-            multi_path: Some(multi_path.to_path_buf()),
+            multi_path: multi_path.map(Path::to_path_buf),
         });
     }
     let _ = decisions::save(&store);
 }
-
-mod interactive;
-pub use interactive::interactive_assign;

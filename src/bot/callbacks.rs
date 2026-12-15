@@ -39,6 +39,9 @@ pub fn handle_callback_query(
     if handle_language_callback(client, config, data, msg_id) {
         return Ok(());
     }
+    if super::dub::handle_dub_callback(client, config, data, msg_id) {
+        return Ok(());
+    }
     if handle_view_callback(client, config, data, msg_id)? {
         return Ok(());
     }

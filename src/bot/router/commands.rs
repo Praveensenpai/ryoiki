@@ -171,6 +171,7 @@ fn dispatch_media(
             reply_with_keyboard(client, &config.bot_token, &config.chat_id, &text, &kb)
                 .map(|()| true)
         }
+        "/dub" | "/stripdub" | "/strip" => handle_dub_cmd(client, config, cmd, full_text),
         "/movies" | "/library" => {
             for page in handle_bot_library() {
                 reply(client, &config.bot_token, &config.chat_id, &page)?;
@@ -179,6 +180,28 @@ fn dispatch_media(
         }
         _ => Ok(false),
     }
+}
+
+fn dub_filter_arg<'a>(cmd: &str, full_text: &'a str) -> &'a str {
+    let raw = command_arg(full_text);
+    if cmd != "/strip" {
+        return raw;
+    }
+    if raw == "dub" {
+        return "";
+    }
+    raw.strip_prefix("dub ").map_or(raw, str::trim)
+}
+
+fn handle_dub_cmd(
+    client: &Client,
+    config: &TelegramConfig,
+    cmd: &str,
+    full_text: &str,
+) -> Result<bool> {
+    let filter = dub_filter_arg(cmd, full_text);
+    let (text, kb) = super::super::dub::render_dub_command(filter);
+    reply_with_keyboard(client, &config.bot_token, &config.chat_id, &text, &kb).map(|()| true)
 }
 
 fn dispatch_control(
@@ -314,6 +337,7 @@ fn help_sections() -> [(&'static str, &'static [(&'static str, &'static str)]); 
                 ("/zombie", "delete incomplete orphans"),
                 ("/sync", "refresh Jellyfin and cloud"),
                 ("/audio [retry|pending]", "dubstrip decisions"),
+                ("/dub [filter]", "inspect & strip [Multi] files"),
             ],
         ),
         (
