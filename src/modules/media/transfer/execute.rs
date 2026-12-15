@@ -1,6 +1,5 @@
 use anyhow::{bail, Context, Result};
 use colored::Colorize;
-use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::{Command, ExitStatus};
@@ -160,7 +159,7 @@ fn execute_single_push(item: &MediaItem, home: &Path) -> Result<()> {
     check_rclone_status(status, "move", &item.title)?;
 
     let base = home.join("jellyfin/media");
-    clean_empty_parents(local_path, &base);
+    crate::modules::media::clean_empty_media_parents(local_path, &base);
     Ok(())
 }
 
@@ -192,26 +191,12 @@ fn execute_single_pull(item: &MediaItem, home: &Path) -> Result<()> {
     check_rclone_status(status, "copy", &item.title)
 }
 
-fn clean_empty_parents(path: &Path, base: &Path) {
-    if path.is_dir() && fs::read_dir(path).is_ok_and(|mut i| i.next().is_none()) {
-        let _ = fs::remove_dir(path);
-    }
-    let mut curr = path.parent();
-    while let Some(dir) = curr {
-        if dir == base || !dir.starts_with(base) {
-            break;
-        }
-        if fs::read_dir(dir).is_ok_and(|mut i| i.next().is_none()) {
-            let _ = fs::remove_dir(dir);
-            curr = dir.parent();
-        } else {
-            break;
-        }
-    }
-}
-
 fn refresh_jellyfin() {
-    crate::modules::jellyfin::api::refresh_library_async();
+    if let Err(e) = crate::modules::jellyfin::api::refresh_library_auto() {
+        eprintln!("  ⚠️ Jellyfin library refresh signal failed: {e}");
+    } else {
+        println!("  ✔ Sent instant library sync signal to Jellyfin");
+    }
 }
 
 fn print_cli_transfer_summary(

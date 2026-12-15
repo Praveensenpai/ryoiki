@@ -220,8 +220,10 @@ pub fn handle_modal_key(code: KeyCode, state: &mut AppState) -> Option<bool> {
 fn confirm(state: &mut AppState) -> Option<bool> {
     let modal = state.modal.take()?;
 
+    let mut should_refresh_jellyfin = false;
     let outcome = match &modal.action {
         PendingAction::TrashLocal { path, kind, title } => {
+            should_refresh_jellyfin = true;
             trash::trash_local(path, *kind, title, &state.home_path).map(|_| "Moved to trash")
         }
         PendingAction::TrashRemote {
@@ -230,7 +232,10 @@ fn confirm(state: &mut AppState) -> Option<bool> {
             title,
             size_bytes,
         } => trash::trash_remote(remote, *kind, title, *size_bytes).map(|_| "Moved to trash"),
-        PendingAction::Restore(entry) => trash::restore_entry(entry).map(|()| "Restored"),
+        PendingAction::Restore(entry) => {
+            should_refresh_jellyfin = entry.origin == trash::entry::TrashOrigin::Ssd;
+            trash::restore_entry(entry).map(|()| "Restored")
+        }
         PendingAction::Purge(entry) => {
             // Run purge in background thread with timeout so UI remains responsive
             let entry_clone = entry.clone();
@@ -244,6 +249,9 @@ fn confirm(state: &mut AppState) -> Option<bool> {
     match outcome {
         Ok(msg) => {
             state.warning_msg = Some(format!("✨ {msg}"));
+            if should_refresh_jellyfin {
+                crate::modules::jellyfin::api::refresh_library_async();
+            }
             state.refresh_after_mutation();
         }
         Err(err) => {

@@ -159,6 +159,8 @@ fn copy_folder_to_remote(src: &Path, remote_dest: &str) -> Result<()> {
             "copy",
             &src.to_string_lossy(),
             remote_dest,
+            "--exclude",
+            crate::modules::media::CATEGORY_KEEP_FILE,
             "--transfers=4",
             "--drive-chunk-size=32M",
         ])

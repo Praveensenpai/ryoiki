@@ -490,7 +490,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn is_timer_active () -> bool
   ```
 
-### `src/modules/jellyfin.rs` (Role: general, Lines: 121)
+### `src/modules/jellyfin.rs` (Role: general, Lines: 133)
 - **Responsibility**: Core general logic in src/modules/jellyfin.rs
 - **Imports**: use crate :: runner :: Runner , use anyhow :: { Context , Result } , use colored :: Colorize , use std :: fs , use std :: path :: Path 
 - **Public Functions & Signatures**:
@@ -794,7 +794,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn collect_transfer_items (state : & AppState) -> Vec < MediaItem >
   ```
 
-### `src/modules/media/interactive/trash.rs` (Role: general, Lines: 254)
+### `src/modules/media/interactive/trash.rs` (Role: general, Lines: 262)
 - **Responsibility**: Core general logic in src/modules/media/interactive/trash.rs
 - **Imports**: use crossterm :: event :: KeyCode , use std :: path :: PathBuf , use super :: { AppState , MediaItem , TransferDirection , ViewMode } , use crate :: modules :: media :: trash :: { self , TrashEntry , TrashKind } , use crate :: tui :: actions :: helpers :: with_timeout 
 - **Types & Enums**:
@@ -1038,7 +1038,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn is_timer_active () -> bool
   ```
 
-### `src/modules/media/pruner/execute.rs` (Role: general, Lines: 198)
+### `src/modules/media/pruner/execute.rs` (Role: general, Lines: 186)
 - **Responsibility**: Core general logic in src/modules/media/pruner/execute.rs
 - **Imports**: use colored :: Colorize , use std :: fs , use std :: path :: { Path , PathBuf } , use std :: process :: Command , use super :: { remap_category , PruneCandidate , PruneOptions , COLD_ARCHIVE_DEST } , use crate :: modules :: media :: disk , use crate :: notify :: client :: format_card , use crate :: notify :: TelegramConfig 
 - **Public Functions & Signatures**:
@@ -1082,7 +1082,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn show_storage_status ()
   ```
 
-### `src/modules/media/sync.rs` (Role: general, Lines: 230)
+### `src/modules/media/sync.rs` (Role: general, Lines: 232)
 - **Responsibility**: Core general logic in src/modules/media/sync.rs
 - **Imports**: use anyhow :: { bail , Context , Result } , use colored :: Colorize , use std :: fs , use std :: path :: Path , use std :: process :: Command , use std :: time :: Instant , use crate :: modules :: rclone , use crate :: notify :: client :: format_card , use crate :: notify :: TelegramConfig , use crate :: runner :: format_duration 
 - **Public Functions & Signatures**:
@@ -1126,9 +1126,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn is_active_mount (path : & Path) -> bool
   ```
 
-### `src/modules/media/transfer/execute.rs` (Role: general, Lines: 281)
+### `src/modules/media/transfer/execute.rs` (Role: general, Lines: 266)
 - **Responsibility**: Core general logic in src/modules/media/transfer/execute.rs
-- **Imports**: use anyhow :: { bail , Context , Result } , use colored :: Colorize , use std :: fs , use std :: io :: { self , Write } , use std :: path :: Path , use std :: process :: { Command , ExitStatus } , use std :: time :: Duration , use super :: { notify , MediaItem , TransferDirection } , use crate :: modules :: media :: disk , use crate :: runner :: format_duration 
+- **Imports**: use anyhow :: { bail , Context , Result } , use colored :: Colorize , use std :: io :: { self , Write } , use std :: path :: Path , use std :: process :: { Command , ExitStatus } , use std :: time :: Duration , use super :: { notify , MediaItem , TransferDirection } , use crate :: modules :: media :: disk , use crate :: runner :: format_duration 
 - **Public Functions & Signatures**:
   ```rust
   fn confirm_transfer (dir : TransferDirection , items : & [MediaItem]) -> bool
@@ -1228,7 +1228,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn local_trash_root (home : & Path) -> PathBuf
   ```
 
-### `src/modules/media/trash/ops.rs` (Role: general, Lines: 341)
+### `src/modules/media/trash/ops.rs` (Role: general, Lines: 345)
 - **Responsibility**: Core general logic in src/modules/media/trash/ops.rs
 - **Imports**: use anyhow :: { bail , Context , Result } , use std :: fs , use std :: path :: { Path , PathBuf } , use std :: process :: Command , use super :: entry :: { load_entries , local_trash_root , now_secs , push_entry , remove_entry , save_entries , TrashEntry , TrashKind , TrashOrigin , } 
 - **Public Functions & Signatures**:
@@ -1246,7 +1246,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/modules/media/trash.rs
 - **Imports**: pub use entry :: { TrashEntry , TrashKind } , pub use ops :: { list_all , purge_entry , purge_expired , restore_entry , trash_local , trash_remote } 
 
-### `src/modules/media.rs` (Role: general, Lines: 150)
+### `src/modules/media.rs` (Role: general, Lines: 240)
 - **Responsibility**: Core general logic in src/modules/media.rs
 - **Imports**: use colored :: Colorize , use serde :: { Deserialize , Serialize } , use std :: io :: IsTerminal , use std :: path :: { Path , PathBuf } 
 - **Types & Enums**:
@@ -1259,6 +1259,8 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Public Functions & Signatures**:
   ```rust
   fn handle_media_cli (action : Option < & str >) -> anyhow :: Result < () >
+  fn clean_empty_media_parents (path : & Path , media_base : & Path)
+  fn ensure_category_keep_if_empty (category_dir : & Path)
   ```
 
 ### `src/modules/prompt.rs` (Role: general, Lines: 38)

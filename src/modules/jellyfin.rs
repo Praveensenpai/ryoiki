@@ -26,18 +26,30 @@ pub fn setup(runner: &mut Runner) -> Result<()> {
 }
 
 fn create_directories(runner: &Runner, base: &Path) -> Result<()> {
+    let media_categories = [
+        base.join("media/movies"),
+        base.join("media/shows"),
+        base.join("media/anime"),
+        base.join("media/music"),
+    ];
     let dirs = [
         base.join("config"),
         base.join("cache"),
-        base.join("media/movies"),
-        base.join("media/shows"),
-        base.join("media/music"),
+        media_categories[0].clone(),
+        media_categories[1].clone(),
+        media_categories[2].clone(),
+        media_categories[3].clone(),
     ];
 
     for dir in &dirs {
         if !runner.dry_run && !dir.exists() {
             fs::create_dir_all(dir)
                 .with_context(|| format!("Failed to create directory: {}", dir.display()))?;
+        }
+    }
+    if !runner.dry_run {
+        for cat in &media_categories {
+            crate::modules::media::ensure_category_keep_if_empty(cat);
         }
     }
     Ok(())

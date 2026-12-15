@@ -148,3 +148,93 @@ pub fn handle_media_cli(action: Option<&str>) -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+/// Hidden marker placed in empty Jellyfin library roots so Jellyfin scans them instead
+/// of skipping them as unmounted drives.
+pub const CATEGORY_KEEP_FILE: &str = ".keep";
+
+/// Prunes empty media directories under `media_base` without removing category roots.
+///
+/// Category roots (`~/jellyfin/media/{movies,shows,anime,music}`) are preserved and receive
+/// a `.keep` marker when empty so Jellyfin continues validating and pruning stale entries.
+pub fn clean_empty_media_parents(path: &Path, media_base: &Path) {
+    if path.is_dir() && path.parent() == Some(media_base) {
+        ensure_category_keep_if_empty(path);
+        return;
+    }
+
+    if path.is_dir() && path != media_base && is_dir_empty(path) {
+        let _ = std::fs::remove_dir(path);
+    }
+
+    let mut curr = path.parent();
+    while let Some(dir) = curr {
+        if dir == media_base || !dir.starts_with(media_base) {
+            break;
+        }
+        if dir.parent() == Some(media_base) {
+            ensure_category_keep_if_empty(dir);
+            break;
+        }
+        if !is_dir_empty(dir) || std::fs::remove_dir(dir).is_err() {
+            break;
+        }
+        curr = dir.parent();
+    }
+}
+
+/// Ensures an empty Jellyfin category directory contains `.keep` so Jellyfin does not skip it.
+pub fn ensure_category_keep_if_empty(category_dir: &Path) {
+    if category_dir.is_dir() && is_dir_empty(category_dir) {
+        let _ = std::fs::write(category_dir.join(CATEGORY_KEEP_FILE), b"");
+    }
+}
+
+fn is_dir_empty(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clean_empty_media_parents_keeps_category_root_with_marker() -> anyhow::Result<()> {
+        let tmp = std::env::temp_dir().join(format!("ryoiki-media-clean-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let media_base = tmp.join("jellyfin/media");
+        let show_dir = media_base.join("shows/Dhindora");
+        let season_dir = show_dir.join("Season 01");
+        std::fs::create_dir_all(&season_dir)?;
+
+        clean_empty_media_parents(&season_dir.join("ep01.mkv"), &media_base);
+
+        assert!(!season_dir.exists());
+        assert!(!show_dir.exists());
+        assert!(media_base.join("shows").is_dir());
+        assert!(media_base.join("shows").join(CATEGORY_KEEP_FILE).is_file());
+
+        let _ = std::fs::remove_dir_all(&tmp);
+        Ok(())
+    }
+
+    #[test]
+    fn clean_empty_media_parents_removes_empty_leaf_dir_and_keeps_siblings() -> anyhow::Result<()> {
+        let tmp = std::env::temp_dir().join(format!("ryoiki-media-sib-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let media_base = tmp.join("jellyfin/media");
+        let pushed_show = media_base.join("shows/Dhindora");
+        let kept_show = media_base.join("shows/Other Show");
+        std::fs::create_dir_all(&pushed_show)?;
+        std::fs::create_dir_all(&kept_show)?;
+
+        clean_empty_media_parents(&pushed_show, &media_base);
+
+        assert!(!pushed_show.exists());
+        assert!(kept_show.is_dir());
+        assert!(!media_base.join("shows").join(CATEGORY_KEEP_FILE).exists());
+
+        let _ = std::fs::remove_dir_all(&tmp);
+        Ok(())
+    }
+}

@@ -63,6 +63,9 @@ pub fn process_candidates(
             freed_str.cyan().bold()
         );
         if !opts.dry_run && !processed_names.is_empty() {
+            if let Err(e) = crate::modules::jellyfin::api::refresh_library_auto() {
+                eprintln!("  ⚠️ Jellyfin library refresh signal failed: {e}");
+            }
             send_prune_alert(&processed_names, freed);
         }
     } else if !opts.dry_run {
@@ -95,23 +98,8 @@ fn archive_and_delete(c: &PruneCandidate, base: &Path) -> Result<(), String> {
         return Err(format!("Local deletion failed: {e}"));
     }
 
-    clean_empty_parents(&c.path, base);
+    crate::modules::media::clean_empty_media_parents(&c.path, base);
     Ok(())
-}
-
-fn clean_empty_parents(file: &Path, base: &Path) {
-    let mut curr = file.parent();
-    while let Some(dir) = curr {
-        if dir == base || !dir.starts_with(base) {
-            break;
-        }
-        if fs::read_dir(dir).is_ok_and(|mut i| i.next().is_none()) {
-            let _ = fs::remove_dir(dir);
-            curr = dir.parent();
-        } else {
-            break;
-        }
-    }
 }
 
 pub fn send_prune_alert(names: &[String], freed_bytes: u64) {

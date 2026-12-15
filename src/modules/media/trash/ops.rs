@@ -35,6 +35,10 @@ pub fn trash_local(path: &Path, kind: TrashKind, title: &str, home: &Path) -> Re
     let dest = dest_dir.join(&name);
 
     move_path(path, &dest)?;
+    let media_base = home.join("jellyfin/media");
+    if path.starts_with(&media_base) {
+        crate::modules::media::clean_empty_media_parents(path, &media_base);
+    }
 
     let entry = TrashEntry {
         id,
