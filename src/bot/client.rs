@@ -5,16 +5,26 @@ use serde_json::json;
 use super::types::{FileResult, InlineKeyboardMarkup, TelegramResponse, Update};
 use crate::notify::client::finalize_telegram_message;
 
+/// Polls Telegram `getUpdates` starting at `offset` with a 25s long-poll timeout.
+///
+/// # Errors
+/// Returns an error if the HTTP request fails, returns a non-success status,
+/// or Telegram responds with `ok: false`.
 pub fn fetch_updates(client: &Client, token: &str, offset: i64) -> Result<Vec<Update>> {
     let url = format!("https://api.telegram.org/bot{token}/getUpdates");
-    let resp: TelegramResponse<Vec<Update>> = client
+    let http_resp = client
         .get(&url)
         .query(&[
             ("offset", offset.to_string()),
             ("timeout", "25".to_string()),
         ])
-        .send()?
-        .json()?;
+        .send()?;
+    let status = http_resp.status();
+    let resp: TelegramResponse<Vec<Update>> = http_resp.json()?;
+    if !status.is_success() || !resp.ok {
+        let desc = resp.description.unwrap_or_else(|| status.to_string());
+        anyhow::bail!("Telegram getUpdates failed ({status}): {desc}");
+    }
 
     Ok(resp.result.unwrap_or_default())
 }

@@ -2,7 +2,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize)]
 pub struct TelegramResponse<T> {
+    #[serde(default)]
+    pub ok: bool,
     pub result: Option<T>,
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

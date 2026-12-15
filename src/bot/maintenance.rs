@@ -8,6 +8,10 @@ use crate::notify::config::TelegramConfig;
 use crate::notify::style;
 use crate::runner::Runner;
 
+mod sync;
+
+pub use sync::handle_bot_sync;
+
 const TRASH_REAP_INTERVAL: Duration = Duration::from_hours(1);
 const ZOMBIE_REAP_INTERVAL: Duration = Duration::from_hours(24);
 const ZOMBIE_BOOT_DELAY: Duration = Duration::from_secs(30);
@@ -248,23 +252,6 @@ pub fn handle_bot_zombie() -> Result<String> {
     }
 
     Ok(lines.join("\n"))
-}
-
-pub fn handle_bot_sync() -> String {
-    let mut messages: Vec<String> = Vec::new();
-    match crate::modules::jellyfin::api::refresh_library_auto() {
-        Ok(()) => messages.push("Jellyfin library scan triggered.".to_string()),
-        Err(e) => messages.push(format!("{} {e}", style::accent("!", "Scan failed"))),
-    }
-
-    let sync_res = std::thread::spawn(crate::modules::media::sync::run_media_sync).join();
-    match sync_res {
-        Ok(Ok(())) => messages.push("Cloud media sync completed.".to_string()),
-        Ok(Err(e)) => messages.push(format!("{} {e}", style::accent("!", "Sync failed"))),
-        Err(_) => messages.push(style::accent("!", "Sync thread panicked")),
-    }
-
-    format!("{}\n\n{}", style::view("Media Sync"), messages.join("\n"))
 }
 
 pub fn handle_bot_audio(action: &str) -> Result<String> {

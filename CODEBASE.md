@@ -92,7 +92,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn handle_callback_query (client : & Client , config : & TelegramConfig , prompts : & crate :: bot :: prompts :: Prompts , data : & str , msg_id : i64 ,) -> Result < () >
   ```
 
-### `src/bot/client.rs` (Role: cli, Lines: 194)
+### `src/bot/client.rs` (Role: cli, Lines: 204)
 - **Responsibility**: Core cli logic in src/bot/client.rs
 - **Imports**: use anyhow :: { Context , Result } , use reqwest :: blocking :: Client , use serde_json :: json , use super :: types :: { FileResult , InlineKeyboardMarkup , TelegramResponse , Update } , use crate :: notify :: client :: finalize_telegram_message 
 - **Public Functions & Signatures**:
@@ -152,9 +152,17 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn action_done_keyboard (back_cb : & str , back_label : & str) -> InlineKeyboardMarkup
   ```
 
-### `src/bot/maintenance.rs` (Role: general, Lines: 383)
+### `src/bot/maintenance/sync.rs` (Role: general, Lines: 167)
+- **Responsibility**: Core general logic in src/bot/maintenance/sync.rs
+- **Imports**: use anyhow :: Result , use std :: sync :: atomic :: { AtomicBool , Ordering } , use std :: sync :: { Arc , OnceLock } , use crate :: notify :: client :: escape_html , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style 
+- **Public Functions & Signatures**:
+  ```rust
+  fn handle_bot_sync () -> String
+  ```
+
+### `src/bot/maintenance.rs` (Role: general, Lines: 370)
 - **Responsibility**: Core general logic in src/bot/maintenance.rs
-- **Imports**: use anyhow :: Result , use reqwest :: blocking :: Client , use std :: time :: Duration , use crate :: modules :: torrent :: api :: { self , TorrentInfo } , use crate :: notify :: client :: escape_html , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style , use crate :: runner :: Runner 
+- **Imports**: use anyhow :: Result , use reqwest :: blocking :: Client , use std :: time :: Duration , use crate :: modules :: torrent :: api :: { self , TorrentInfo } , use crate :: notify :: client :: escape_html , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style , use crate :: runner :: Runner , pub use sync :: handle_bot_sync 
 - **Public Functions & Signatures**:
   ```rust
   fn start_trash_reaper ()
@@ -164,7 +172,6 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn handle_bot_library () -> Vec < String >
   fn handle_bot_prune () -> Result < String >
   fn handle_bot_zombie () -> Result < String >
-  fn handle_bot_sync () -> String
   fn handle_bot_audio (action : & str) -> Result < String >
   fn handle_bot_check () -> String
   ```
@@ -264,7 +271,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn start_torrent_monitor (config : TelegramConfig)
   ```
 
-### `src/bot/types.rs` (Role: general, Lines: 176)
+### `src/bot/types.rs` (Role: general, Lines: 179)
 - **Responsibility**: Core general logic in src/bot/types.rs
 - **Imports**: use serde :: { Deserialize , Serialize } 
 - **Types & Enums**:
@@ -305,9 +312,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn make_progress_bar (pct : u8 , width : usize) -> String
   ```
 
-### `src/bot.rs` (Role: general, Lines: 85)
+### `src/bot.rs` (Role: general, Lines: 254)
 - **Responsibility**: Core general logic in src/bot.rs
-- **Imports**: use anyhow :: { Context , Result } , use reqwest :: blocking :: Client , use std :: time :: Duration , use crate :: notify :: config :: TelegramConfig 
+- **Imports**: use anyhow :: { Context , Result } , use reqwest :: blocking :: Client , use serde :: { Deserialize , Serialize } , use std :: fs , use std :: path :: { Path , PathBuf } , use std :: sync :: atomic :: { AtomicUsize , Ordering } , use std :: sync :: Arc , use std :: time :: Duration , use crate :: notify :: config :: TelegramConfig 
 - **Public Functions & Signatures**:
   ```rust
   fn run_bot () -> Result < () >
