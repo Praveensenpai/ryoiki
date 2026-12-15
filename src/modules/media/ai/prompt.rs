@@ -16,6 +16,7 @@ pub fn build_single_prompt(raw_name: &str, probe: Option<&MediaProbe>) -> String
         5. Anime entry-based structure (NO Season 00 / Season 01 folders for anime):\n\
            - For \"anime\", set 'title' to the EXACT AniList/MAL entry title (e.g. \"K-ON!\", \"K-ON!!\", \"K-ON!: Ura-On!\", \"K-ON!!: Ura-On!!\", \"K-ON!: Live House!\", \"K-ON!!: Keikaku!\", \"K-ON! Movie\", \"Non Non Biyori Repeat\").\n\
            - Set 'franchise' to the canonical parent franchise folder name so related entries group together (e.g. \"K-ON!\" for \"K-ON!\", \"K-ON!!\", \"K-ON!: Ura-On!\", \"K-ON!!: Ura-On!!\", \"K-ON!: Live House!\", \"K-ON!!: Keikaku!\", \"K-ON! Movie\"; \"Non Non Biyori\" for \"Non Non Biyori Repeat\").\n\
+           - Regular anime episodes: set 'is_extra': false, 'season': 1, 'episode': sequential 1..N, and 'clean_name': \"<Entry Title> - E01 [Language] [1080p].ext\". NEVER put S01E01, S02E01, or S00E01 in anime 'clean_name' (even when 'season': 1 or the input filename has S01E##), because Jellyfin parses S01 and creates a duplicate empty \"Season 1\" card alongside the entry folder.\n\
            - Post-finale BD OVAs: BD releases often number OVA episodes directly after the TV broadcast count (e.g. K-ON! TV has 13 eps so ep 14 is \"K-ON!: Live House!\"; K-ON!! TV has 26 eps so ep 27 is \"K-ON!!: Keikaku!\"). Split those into their own OVA entry ('is_extra': false, 'episode': 1, 'season': 1).\n\
            - Named & numbered special short series (e.g. \"Ura-On!\", \"Ura-On!!\", \"Original B Side Theater\", or 2-5 min SP01-SP09 / Extra / S00 shorts belonging to an AniList/MAL SPECIAL entry): set 'is_extra': false, 'title' = the special entry title (e.g. \"K-ON!!: Ura-On!!\"), 'franchise' = parent franchise, 'season': 1, 'episode': sequential 1..N, and 'clean_name': \"<Entry Title> - E01 [Language] [1080p].ext\" (or \"<Entry Title> (YEAR) [Language] [1080p].ext\" for anime movies). NEVER put AniList/MAL special/OVA entries into Extras or Season 00.\n\
            - Only true non-entry BD/DVD bonus clips (NCOP, NCED, Menu, PV, CM, Trailer, Teaser, Scan, Cast Interview, Making Of) get 'is_extra': true, 'season': 0, 'title' = parent franchise name, and 'clean_name': \"<Franchise> - Extra Name [Language] [1080p].ext\".\n\
@@ -74,7 +75,7 @@ pub fn build_batch_prompt_with_probes(
            - Set 'is_extra': true, 'season': 0, and assign distinct 'episode' numbers.\n\
            - For anime bonus extras, set 'title' and 'franchise' to the parent franchise and use unique clean_name: \"<Franchise> - <Extra Name> [Language] [Resolution].ext\".\n\
            - For TV show specials, use clean_name: \"Title - S00E01 - <Extra Name> [Language] [Resolution].ext\". NEVER give different bonus files identical clean_name!\n\
-        5. Regular episodes: for anime use \"<Entry Title> - E01 [Language] [Resolution].ext\"; for TV shows use \"Title - S01E01 [Language] [1080p].ext\".\n\
+        5. Regular episodes: for anime use \"<Entry Title> - E01 [Language] [Resolution].ext\" — NEVER put S01E01, S02E01, or S00E01 in anime clean_name (even when 'season': 1 or input files contain S01E##, as Jellyfin creates an extra empty \"Season 1\" card alongside the entry folder); for TV shows use \"Title - S01E01 [Language] [Resolution].ext\".\n\
         6. Return a JSON ARRAY of objects, one for each input file in order (use the exact filename inside quotes as \"raw_name\", without the duration tag):\n\
         [\n\
           {{\n\
@@ -195,5 +196,16 @@ mod tests {
         let batch = build_batch_prompt(&["K-ON! - Ura-On! 01.mkv"], None, Some("K-ON!"));
         assert!(batch.contains("K-ON!: Ura-On!"));
         assert!(batch.contains("NEVER collapse anime sequels, OVAs, or named specials"));
+    }
+
+    #[test]
+    fn test_prompts_forbid_season_prefix_in_anime_clean_name() {
+        let single = build_single_prompt("K-ON! - S01E01 [1080p].mkv", None);
+        assert!(single.contains("NEVER put S01E01, S02E01, or S00E01 in anime 'clean_name'"));
+        assert!(single.contains("<Entry Title> - E01"));
+
+        let batch = build_batch_prompt(&["K-ON! - S01E01 [1080p].mkv"], None, Some("K-ON!"));
+        assert!(batch.contains("NEVER put S01E01, S02E01, or S00E01 in anime clean_name"));
+        assert!(batch.contains("<Entry Title> - E01"));
     }
 }
