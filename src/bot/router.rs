@@ -189,7 +189,28 @@ pub fn route_callback(
     };
     if let Err(e) = handle_callback_query(client, config, prompts, &data, msg.id) {
         eprintln!("[bot] Callback error ({data}): {e}");
+        let err_msg = format_callback_error(&e);
+        if super::client::edit_message(
+            client,
+            &config.bot_token,
+            &config.chat_id,
+            msg.id,
+            &err_msg,
+            None,
+        )
+        .is_err()
+        {
+            let _ = reply(client, &config.bot_token, &config.chat_id, &err_msg);
+        }
     }
+}
+
+fn format_callback_error(err: &anyhow::Error) -> String {
+    format!(
+        "{}\n<code>{}</code>",
+        style::accent("!", "Action failed"),
+        escape_html(&err.to_string())
+    )
 }
 
 /// Applies an owner Approve/Deny decision and rewrites the prompt message.
@@ -366,5 +387,13 @@ mod tests {
         );
 
         assert_eq!(extract_magnet("just normal conversation"), None);
+    }
+
+    #[test]
+    fn test_format_callback_error_escapes_html() {
+        let err = anyhow::anyhow!("Reboot failed: <denied> & auth");
+        let msg = format_callback_error(&err);
+        assert!(msg.contains("Action failed"));
+        assert!(msg.contains("&lt;denied&gt; &amp; auth"));
     }
 }

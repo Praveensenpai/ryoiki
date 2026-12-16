@@ -109,41 +109,68 @@ fn parse_auto_poweron_arg(arg: &str) -> Option<(bool, u32)> {
 }
 
 pub fn execute_reboot() -> Result<String> {
-    let out = Command::new("systemctl")
-        .arg("reboot")
-        .output()
-        .or_else(|_| Command::new("sudo").args(["systemctl", "reboot"]).output())?;
-
-    if out.status.success() {
-        Ok(format!(
-            "{}\n<i>System is restarting now.</i>",
-            style::accent("↻", "Reboot initiated")
-        ))
-    } else {
-        let err = String::from_utf8_lossy(&out.stderr);
-        bail!("Reboot failed: {}", err.trim())
-    }
+    run_privileged_systemctl("reboot", run_command)
+        .map_err(|e| anyhow::anyhow!("Reboot failed: {e}"))?;
+    Ok(format!(
+        "{}\n<i>System is restarting now.</i>",
+        style::accent("↻", "Reboot initiated")
+    ))
 }
 
 pub fn execute_poweroff() -> Result<String> {
-    let out = Command::new("systemctl")
-        .arg("poweroff")
-        .output()
-        .or_else(|_| {
-            Command::new("sudo")
-                .args(["systemctl", "poweroff"])
-                .output()
-        })?;
+    run_privileged_systemctl("poweroff", run_command)
+        .map_err(|e| anyhow::anyhow!("Poweroff failed: {e}"))?;
+    Ok(format!(
+        "{}\n<i>System is powering off now.</i>",
+        style::accent("⏻", "Shutdown initiated")
+    ))
+}
 
-    if out.status.success() {
-        Ok(format!(
-            "{}\n<i>System is powering off now.</i>",
-            style::accent("⏻", "Shutdown initiated")
-        ))
-    } else {
-        let err = String::from_utf8_lossy(&out.stderr);
-        bail!("Poweroff failed: {}", err.trim())
+fn run_command(bin: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
+    Command::new(bin).args(args).output()
+}
+
+/// Runs `systemctl <action>`, falling back to `sudo -n systemctl <action>`
+/// whenever direct execution fails to spawn or exits non-zero.
+fn run_privileged_systemctl<F>(action: &str, mut exec: F) -> Result<()>
+where
+    F: FnMut(&str, &[&str]) -> std::io::Result<std::process::Output>,
+{
+    let direct = exec("systemctl", &[action]);
+    if direct.as_ref().is_ok_and(|out| out.status.success()) {
+        return Ok(());
     }
+
+    match exec("sudo", &["-n", "systemctl", action]) {
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => bail!("{}", best_stderr(&out, direct.as_ref().ok())),
+        Err(sudo_err) => {
+            if let Some(err) = direct
+                .as_ref()
+                .ok()
+                .map(stderr_text)
+                .filter(|s| !s.is_empty())
+            {
+                bail!("{err}");
+            }
+            Err(sudo_err.into())
+        }
+    }
+}
+
+fn best_stderr(primary: &std::process::Output, fallback: Option<&std::process::Output>) -> String {
+    let msg = stderr_text(primary);
+    if !msg.is_empty() {
+        return msg;
+    }
+    if let Some(err) = fallback.map(stderr_text).filter(|s| !s.is_empty()) {
+        return err;
+    }
+    format!("exit status {}", primary.status)
+}
+
+fn stderr_text(out: &std::process::Output) -> String {
+    String::from_utf8_lossy(&out.stderr).trim().to_string()
 }
 
 pub fn handle_self_update() -> String {
@@ -197,5 +224,101 @@ mod tests {
     #[test]
     fn test_handle_auto_poweron_rejects_garbage() {
         assert!(handle_auto_poweron("garbage").contains("Invalid argument"));
+    }
+
+    #[cfg(unix)]
+    fn fake_output(code: i32, stderr: &str) -> std::process::Output {
+        use std::os::unix::process::ExitStatusExt;
+        std::process::Output {
+            status: std::process::ExitStatus::from_raw(code << 8),
+            stdout: Vec::new(),
+            stderr: stderr.as_bytes().to_vec(),
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_privileged_systemctl_uses_sudo_on_nonzero_exit() {
+        let mut calls: Vec<(String, Vec<String>)> = Vec::new();
+        let res = run_privileged_systemctl("reboot", |bin, args| {
+            calls.push((
+                bin.to_string(),
+                args.iter().map(|s| (*s).to_string()).collect(),
+            ));
+            if bin == "systemctl" {
+                Ok(fake_output(
+                    1,
+                    "Access denied: interactive authentication required",
+                ))
+            } else {
+                Ok(fake_output(0, ""))
+            }
+        });
+
+        assert!(res.is_ok());
+        assert_eq!(
+            calls,
+            vec![
+                ("systemctl".to_string(), vec!["reboot".to_string()]),
+                (
+                    "sudo".to_string(),
+                    vec![
+                        "-n".to_string(),
+                        "systemctl".to_string(),
+                        "reboot".to_string()
+                    ]
+                ),
+            ]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_privileged_systemctl_skips_sudo_when_direct_succeeds() {
+        let mut calls = 0;
+        let res = run_privileged_systemctl("poweroff", |bin, _| {
+            calls += 1;
+            assert_eq!(bin, "systemctl");
+            Ok(fake_output(0, ""))
+        });
+        assert!(res.is_ok());
+        assert_eq!(calls, 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_privileged_systemctl_reports_error_when_both_fail() {
+        let res = run_privileged_systemctl("reboot", |bin, _| {
+            if bin == "systemctl" {
+                Ok(fake_output(1, "interactive authentication required"))
+            } else {
+                Ok(fake_output(1, "sudo: a password is required"))
+            }
+        });
+        let Err(err) = res else {
+            panic!("expected failure when sudo also fails");
+        };
+        assert!(err.to_string().contains("sudo: a password is required"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_privileged_systemctl_preserves_direct_stderr_if_sudo_missing() {
+        let res = run_privileged_systemctl("reboot", |bin, _| {
+            if bin == "systemctl" {
+                Ok(fake_output(1, "interactive authentication required"))
+            } else {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "sudo not found",
+                ))
+            }
+        });
+        let Err(err) = res else {
+            panic!("expected failure when sudo is missing");
+        };
+        assert!(err
+            .to_string()
+            .contains("interactive authentication required"));
     }
 }
