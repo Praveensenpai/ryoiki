@@ -5,6 +5,7 @@ pub mod disk;
 pub mod heuristic;
 pub mod interactive;
 pub mod library;
+pub mod multi_clean;
 pub mod organizer;
 pub mod probe;
 pub mod prune_timer;

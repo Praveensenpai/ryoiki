@@ -129,6 +129,8 @@ enum Commands {
     /// Inspect or strip redundant dubbed audio tracks via dubstrip engine
     #[command(subcommand)]
     Audio(modules::media::audio::AudioSubcommand),
+    /// Visually select and remove [Multi] audio files across local SSD and Google Drive
+    Multi(modules::media::multi_clean::MultiArgs),
     /// Configure system timezone (auto-detect via IP provider or set custom)
     Timezone(modules::timezone::TimezoneArgs),
     /// Queue magnet to dual-pipeline (Seedr.cc cloud + qBittorrent) or inspect status
@@ -223,6 +225,7 @@ fn handle_subcommand(cmd: Commands, runner: &mut Runner, yes: bool) -> Result<()
         Commands::Storage => modules::media::status::show_storage_status(),
         Commands::Media { action, schedule } => handle_media(action.as_deref(), schedule)?,
         Commands::Audio(sub) => modules::media::audio::handle_cli(sub)?,
+        Commands::Multi(args) => modules::media::multi_clean::handle_cli(&args)?,
         Commands::Timezone(args) => handle_timezone(args, runner)?,
         Commands::Seedr { target } => modules::torrent::cli::handle_seedr_cli(&target)?,
         Commands::Zombie { dry_run } => bot::handle_zombie(dry_run)?,

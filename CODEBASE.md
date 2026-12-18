@@ -400,7 +400,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn deploy_dotfiles (home : & str) -> Result < () >
   ```
 
-### `src/main.rs` (Role: general, Lines: 386)
+### `src/main.rs` (Role: general, Lines: 389)
 - **Responsibility**: Core general logic in src/main.rs
 - **Imports**: use anyhow :: Result , use clap :: { Parser , Subcommand } , use colored :: Colorize , use modules :: { execute_module , get_available_modules } , use runner :: Runner , use std :: io :: IsTerminal 
 
@@ -650,6 +650,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Public Functions & Signatures**:
   ```rust
   fn handle_assign (path : & str , language : & str , keep_multi : bool , keep_siblings : bool , dry_run : bool ,) -> Result < () >
+  fn language_tag_of (name : & str) -> Option < String >
   ```
 
 ### `src/modules/media/audio/cleanup.rs` (Role: general, Lines: 109)
@@ -961,6 +962,115 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn empty_folders (& self) -> Vec < & str >
   fn render_pages (& self) -> Vec < String >
   fn scan_library (base : & Path) -> LibraryReport
+  ```
+
+### `src/modules/media/multi_clean/events.rs` (Role: general, Lines: 140)
+- **Responsibility**: Core general logic in src/modules/media/multi_clean/events.rs
+- **Imports**: use crossterm :: event :: KeyCode , use super :: { AppState , ViewMode } , use crate :: modules :: media :: probe 
+- **Public Functions & Signatures**:
+  ```rust
+  fn handle_key (code : KeyCode , state : & mut AppState) -> Option < bool >
+  ```
+
+### `src/modules/media/multi_clean/execute.rs` (Role: general, Lines: 280)
+- **Responsibility**: Core general logic in src/modules/media/multi_clean/execute.rs
+- **Imports**: use anyhow :: Result , use colored :: Colorize , use std :: collections :: HashSet , use std :: fs , use std :: io :: Write , use std :: path :: Path , use std :: process :: Command , use super :: model :: { MultiFile , Origin } , use crate :: modules :: media :: audio :: decisions , use crate :: modules :: media :: disk :: format_bytes , use crate :: modules :: media :: trash :: { trash_local , trash_remote , TrashKind } 
+- **Types & Enums**:
+  ```rust
+  pub struct DeleteReport
+  ```
+- **Public Functions & Signatures**:
+  ```rust
+  fn execute_deletions (selected : & [& MultiFile] , permanent : bool , dry_run : bool , home : & Path ,) -> DeleteReport
+  fn print_report (report : & DeleteReport , permanent : bool)
+  ```
+
+### `src/modules/media/multi_clean/model.rs` (Role: general, Lines: 275)
+- **Responsibility**: Core general logic in src/modules/media/multi_clean/model.rs
+- **Imports**: use std :: path :: PathBuf , use crate :: modules :: media :: transfer :: MediaCategory 
+- **Types & Enums**:
+  ```rust
+  pub enum Origin
+  pub enum OrigStatus
+  pub enum MultiScope
+  pub enum StatusFilter
+  pub struct SiblingInfo
+  pub struct MultiFile
+  pub struct MultiGroup
+  pub struct GroupSummary
+  ```
+- **Public Functions & Signatures**:
+  ```rust
+  fn badge (self) -> & 'static str
+  fn label (self) -> & 'static str
+  fn next (self) -> Self
+  fn label (self) -> & 'static str
+  fn includes (self , origin : Origin) -> bool
+  fn next (self) -> Self
+  fn label (self) -> & 'static str
+  fn matches (self , status : OrigStatus) -> bool
+  fn matching_sibling_summary (& self) -> String
+  fn hint_label (& self) -> Option < String >
+  fn origin_badge (& self) -> & 'static str
+  fn checkbox (& self) -> & 'static str
+  fn summarize_group (group : & MultiGroup , files : & [MultiFile] , scope : MultiScope , filter : StatusFilter ,) -> GroupSummary
+  ```
+
+### `src/modules/media/multi_clean/scan/tests.rs` (Role: general, Lines: 111)
+- **Responsibility**: Core general logic in src/modules/media/multi_clean/scan/tests.rs
+- **Imports**: use super :: * 
+
+### `src/modules/media/multi_clean/scan.rs` (Role: general, Lines: 338)
+- **Responsibility**: Core general logic in src/modules/media/multi_clean/scan.rs
+- **Imports**: use serde :: Deserialize , use std :: collections :: { BTreeMap , HashMap } , use std :: fs , use std :: path :: { Path , PathBuf } , use std :: process :: Command , use super :: model :: { MultiFile , MultiGroup , OrigStatus , Origin , SiblingInfo } , use crate :: modules :: media :: audio :: assign :: language_tag_of , use crate :: modules :: media :: audio :: decisions , use crate :: modules :: media :: organizer :: find_videos_recursive , use crate :: modules :: media :: organizer :: pathing :: is_video_file , use crate :: modules :: media :: transfer :: cloud :: is_active_mount , use crate :: modules :: media :: transfer :: MediaCategory , use crate :: modules :: rclone :: describe_error 
+- **Types & Enums**:
+  ```rust
+  pub struct ScanOutput
+  ```
+- **Public Functions & Signatures**:
+  ```rust
+  fn scan_all (home : & Path , include_local : bool , include_drive : bool) -> ScanOutput
+  ```
+
+### `src/modules/media/multi_clean/ui/modal.rs` (Role: tui, Lines: 114)
+- **Responsibility**: Core tui logic in src/modules/media/multi_clean/ui/modal.rs
+- **Imports**: use ratatui :: { layout :: Rect , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Clear , Paragraph , Wrap } , Frame , } , use super :: super :: model :: { MultiFile , OrigStatus } , use super :: super :: AppState , use crate :: modules :: media :: disk :: format_bytes , use crate :: modules :: media :: interactive :: ui :: truncate_str 
+- **Public Functions & Signatures**:
+  ```rust
+  fn render_confirm_modal (f : & mut Frame , state : & AppState)
+  ```
+
+### `src/modules/media/multi_clean/ui.rs` (Role: tui, Lines: 337)
+- **Responsibility**: Core tui logic in src/modules/media/multi_clean/ui.rs
+- **Imports**: use ratatui :: { layout :: { Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , List , ListItem , Paragraph } , Frame , } , use std :: fmt :: Write as _ , use modal :: render_confirm_modal , use super :: model :: { summarize_group , MultiFile , OrigStatus , Origin } , use super :: { AppState , ViewMode } , use crate :: modules :: media :: disk :: format_bytes , use crate :: modules :: media :: interactive :: ui :: { render_scrollbar , truncate_str } 
+- **Public Functions & Signatures**:
+  ```rust
+  fn render_ui (f : & mut Frame , state : & AppState)
+  ```
+
+### `src/modules/media/multi_clean.rs` (Role: general, Lines: 330)
+- **Responsibility**: Core general logic in src/modules/media/multi_clean.rs
+- **Imports**: use anyhow :: Result , use clap :: Args , use colored :: Colorize , use crossterm :: { event :: { self , Event , KeyEventKind } , execute , terminal :: { disable_raw_mode , enable_raw_mode , EnterAlternateScreen , LeaveAlternateScreen } , } , use ratatui :: { backend :: CrosstermBackend , Terminal } , use std :: io :: { self , IsTerminal } , use std :: path :: PathBuf , use model :: { summarize_group , MultiFile , MultiGroup , MultiScope , OrigStatus , Origin , StatusFilter } 
+- **Types & Enums**:
+  ```rust
+  pub struct MultiSourceFlags
+  pub struct MultiArgs
+  pub enum ViewMode
+  pub struct AppState
+  ```
+- **Public Functions & Signatures**:
+  ```rust
+  fn visible_group_indices (& self) -> Vec < usize >
+  fn visible_file_indices (& self , group_idx : usize) -> Vec < usize >
+  fn clamp_cursor (& mut self)
+  fn toggle_group (& mut self , group_idx : usize)
+  fn select_all_safe (& mut self)
+  fn select_all_safe_in_group (& mut self , group_idx : usize)
+  fn clear_selection (& mut self)
+  fn open_confirm_if_selected (& mut self)
+  fn rescan (& mut self)
+  fn selected_totals (& self) -> (usize , u64 , usize , u64)
+  fn handle_cli (args : & MultiArgs) -> Result < () >
   ```
 
 ### `src/modules/media/organizer/cleanup.rs` (Role: general, Lines: 387)
@@ -1291,7 +1401,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/modules/media/trash.rs
 - **Imports**: pub use entry :: { TrashEntry , TrashKind } , pub use ops :: { list_all , purge_entry , purge_expired , restore_entry , trash_local , trash_remote } 
 
-### `src/modules/media.rs` (Role: general, Lines: 240)
+### `src/modules/media.rs` (Role: general, Lines: 241)
 - **Responsibility**: Core general logic in src/modules/media.rs
 - **Imports**: use colored :: Colorize , use serde :: { Deserialize , Serialize } , use std :: io :: IsTerminal , use std :: path :: { Path , PathBuf } 
 - **Types & Enums**:

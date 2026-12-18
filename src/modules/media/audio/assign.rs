@@ -191,7 +191,7 @@ fn pick_candidate(candidates: Vec<PathBuf>, dir: &Path) -> Result<PathBuf> {
     }
 }
 
-fn language_tag_of(name: &str) -> Option<String> {
+pub fn language_tag_of(name: &str) -> Option<String> {
     for &known in probe::KNOWN_LANGUAGES {
         let tag = format!("[{known}]");
         if name.contains(&tag) {

@@ -253,6 +253,12 @@ ryoiki prune --threshold 90 --target 75 --dry-run
 
 # Deploy hourly media auto-prune systemd user timer
 ryoiki prune --schedule
+
+# Visually select and trash [Multi] audio files on Local SSD and Google Drive
+ryoiki multi
+
+# Preview [Multi] files and whether their single-language original exists
+ryoiki multi --dry-run
 ```
 
 ---
