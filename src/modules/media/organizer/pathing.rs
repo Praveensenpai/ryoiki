@@ -36,7 +36,7 @@ pub fn calculate_dest_dir(info: &MediaInfo) -> PathBuf {
             }
         }
         MediaType::Show => {
-            let parent = resolve_series_dir(&base.join("shows"), &info.title);
+            let parent = resolve_exact_series_dir(&base.join("shows"), &info.title);
             let season = if info.is_extra {
                 info.season.unwrap_or(0)
             } else {
@@ -64,6 +64,39 @@ pub fn calculate_dest_dir(info: &MediaInfo) -> PathBuf {
 
 fn sanitize_folder_segment(name: &str) -> String {
     name.trim().replace(['/', '\\'], "-")
+}
+
+/// Resolves a TV show directory strictly by exact (case-insensitive) title match.
+///
+/// Prefix matching would collapse distinct shows that share a leading title
+/// (e.g. "Special Ops 1.5 The Himmat Story" into "Special Ops", or
+/// "House of the Dragon" into "House"), causing Jellyfin to merge their episodes
+/// as alternate versions inside the shorter show's Season folder.
+pub fn resolve_exact_series_dir(parent_category: &Path, title: &str) -> PathBuf {
+    let clean = sanitize_folder_segment(title);
+    let exact_dir = parent_category.join(&clean);
+    if exact_dir.exists() {
+        return exact_dir;
+    }
+
+    let Ok(entries) = fs::read_dir(parent_category) else {
+        return exact_dir;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let matches = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.eq_ignore_ascii_case(&clean));
+        if matches {
+            return path;
+        }
+    }
+
+    exact_dir
 }
 
 pub fn resolve_series_dir(parent_category: &Path, title: &str) -> PathBuf {
@@ -271,6 +304,46 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_resolve_exact_series_dir_keeps_prefix_siblings_separate() {
+        let temp_dir =
+            std::env::temp_dir().join(format!("ryoiki_test_shows_exact_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp_dir);
+        let _ = fs::create_dir_all(temp_dir.join("Special Ops"));
+        let _ = fs::create_dir_all(temp_dir.join("House"));
+
+        assert_eq!(
+            resolve_exact_series_dir(&temp_dir, "Special Ops 1.5 The Himmat Story"),
+            temp_dir.join("Special Ops 1.5 The Himmat Story")
+        );
+        assert_eq!(
+            resolve_exact_series_dir(&temp_dir, "House of the Dragon"),
+            temp_dir.join("House of the Dragon")
+        );
+        assert_eq!(
+            resolve_exact_series_dir(&temp_dir, "special ops"),
+            temp_dir.join("Special Ops")
+        );
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_calculate_dest_dir_show_does_not_merge_spinoff_prefix() {
+        let mut spinoff = mock_info(
+            "Special Ops 1.5 The Himmat Story",
+            "Special Ops 1.5 The Himmat Story - S01E01 [Hindi] [1080p].mkv",
+            Some(1),
+        );
+        spinoff.media_type = MediaType::Show;
+        let dest = calculate_dest_dir(&spinoff);
+        assert!(
+            dest.ends_with("shows/Special Ops 1.5 The Himmat Story/Season 01"),
+            "unexpected dest: {}",
+            dest.display()
+        );
     }
 
     #[test]

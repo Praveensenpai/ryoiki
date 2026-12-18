@@ -1006,7 +1006,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn is_skippable_extra_name (path : & Path) -> bool
   ```
 
-### `src/modules/media/organizer/pathing.rs` (Role: general, Lines: 304)
+### `src/modules/media/organizer/pathing.rs` (Role: general, Lines: 377)
 - **Responsibility**: Core general logic in src/modules/media/organizer/pathing.rs
 - **Imports**: use anyhow :: { Context , Result } , use std :: fs , use std :: path :: { Path , PathBuf } , use crate :: modules :: media :: { MediaInfo , MediaType } 
 - **Public Functions & Signatures**:
@@ -1014,6 +1014,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn is_video_file (path : & Path) -> bool
   fn get_jellyfin_media_dir () -> PathBuf
   fn calculate_dest_dir (info : & MediaInfo) -> PathBuf
+  fn resolve_exact_series_dir (parent_category : & Path , title : & str) -> PathBuf
   fn resolve_series_dir (parent_category : & Path , title : & str) -> PathBuf
   fn resolve_unique_dest_path (src : & Path , dest_dir : & Path , info : & MediaInfo , dry_run : bool ,) -> PathBuf
   fn perform_move (src : & Path , dst : & Path) -> Result < () >
