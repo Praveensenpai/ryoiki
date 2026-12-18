@@ -819,7 +819,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn classify_media_heuristic (raw_name : & str) -> MediaInfo
   ```
 
-### `src/modules/media/interactive/events.rs` (Role: general, Lines: 385)
+### `src/modules/media/interactive/events.rs` (Role: general, Lines: 389)
 - **Responsibility**: Core general logic in src/modules/media/interactive/events.rs
 - **Imports**: use crossterm :: event :: KeyCode , use super :: ui :: files_view :: handle_files_key , use super :: ui :: trash_view :: handle_trash_key , use super :: { trash , AppState , MediaItem , TransferDirection , ViewMode } , use crate :: modules :: media :: disk 
 - **Public Functions & Signatures**:
@@ -880,6 +880,13 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn render_main_ui (f : & mut Frame , state : & AppState)
   ```
 
+### `src/modules/media/interactive/ui/marquee.rs` (Role: tui, Lines: 83)
+- **Responsibility**: Core tui logic in src/modules/media/interactive/ui/marquee.rs
+- **Public Functions & Signatures**:
+  ```rust
+  fn marquee_slice (text : & str , width : usize , tick : usize) -> String
+  ```
+
 ### `src/modules/media/interactive/ui/sub_view.rs` (Role: tui, Lines: 319)
 - **Responsibility**: Core tui logic in src/modules/media/interactive/ui/sub_view.rs
 - **Imports**: use ratatui :: { layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , BorderType , Borders , Paragraph } , Frame , } , use super :: truncate_str , use crate :: modules :: media :: disk , use crate :: modules :: media :: interactive :: AppState , use crate :: modules :: media :: transfer :: { MediaItem , MediaSeason , TransferDirection } 
@@ -888,9 +895,13 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn render_subview_ui (f : & mut Frame , state : & AppState , item_idx : usize , cursor : usize)
   ```
 
-### `src/modules/media/interactive/ui/trash_view.rs` (Role: tui, Lines: 303)
+### `src/modules/media/interactive/ui/trash_view/tests.rs` (Role: tui, Lines: 69)
+- **Responsibility**: Core tui logic in src/modules/media/interactive/ui/trash_view/tests.rs
+- **Imports**: use super :: { build_trash_header_line , build_trash_line , trash_title_width } , use crate :: modules :: media :: trash :: entry :: { now_secs , TrashOrigin } , use crate :: modules :: media :: trash :: { TrashEntry , TrashKind } , use ratatui :: text :: Line , use std :: path :: PathBuf 
+
+### `src/modules/media/interactive/ui/trash_view.rs` (Role: tui, Lines: 344)
 - **Responsibility**: Core tui logic in src/modules/media/interactive/ui/trash_view.rs
-- **Imports**: use crossterm :: event :: KeyCode , use ratatui :: { layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , BorderType , Borders , Clear , Paragraph } , Frame , } , use super :: truncate_str , use crate :: modules :: media :: disk , use crate :: modules :: media :: interactive :: { trash , AppState , ConfirmState } , use crate :: modules :: media :: trash :: TrashEntry 
+- **Imports**: use crossterm :: event :: KeyCode , use ratatui :: { layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , BorderType , Borders , Clear , Paragraph } , Frame , } , use super :: marquee :: marquee_slice , use super :: truncate_str , use crate :: modules :: media :: disk , use crate :: modules :: media :: interactive :: { trash , AppState , ConfirmState } , use crate :: modules :: media :: trash :: TrashEntry 
 - **Public Functions & Signatures**:
   ```rust
   fn render_trash_ui (f : & mut Frame , state : & AppState)
@@ -898,7 +909,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn handle_trash_key (code : KeyCode , state : & mut AppState) -> Option < bool >
   ```
 
-### `src/modules/media/interactive/ui.rs` (Role: tui, Lines: 135)
+### `src/modules/media/interactive/ui.rs` (Role: tui, Lines: 136)
 - **Responsibility**: Core tui logic in src/modules/media/interactive/ui.rs
 - **Imports**: use ratatui :: { layout :: { Margin , Rect } , style :: { Color , Style } , widgets :: { Scrollbar , ScrollbarOrientation , ScrollbarState } , Frame , } , use super :: { AppState , ViewMode } , pub use files_view :: render_files_ui , pub use main_view :: render_main_ui , pub use sub_view :: render_subview_ui , pub use trash_view :: { render_modal , render_trash_ui } 
 - **Public Functions & Signatures**:
@@ -909,9 +920,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn truncate_str (s : & str , max_chars : usize) -> String
   ```
 
-### `src/modules/media/interactive.rs` (Role: general, Lines: 318)
+### `src/modules/media/interactive.rs` (Role: general, Lines: 354)
 - **Responsibility**: Core general logic in src/modules/media/interactive.rs
-- **Imports**: pub use trash :: ConfirmState , use anyhow :: Result , use crossterm :: { event :: { self , Event , KeyEventKind } , execute , terminal :: { disable_raw_mode , enable_raw_mode , EnterAlternateScreen , LeaveAlternateScreen } , } , use ratatui :: { backend :: CrosstermBackend , Terminal } , use std :: io , use std :: path :: PathBuf , use super :: disk :: DiskUsage , use super :: transfer :: { MediaCategory , MediaFile , MediaItem , TransferDirection } 
+- **Imports**: pub use trash :: ConfirmState , use anyhow :: Result , use crossterm :: { event :: { self , Event , KeyEventKind } , execute , terminal :: { disable_raw_mode , enable_raw_mode , EnterAlternateScreen , LeaveAlternateScreen } , } , use ratatui :: { backend :: CrosstermBackend , Terminal } , use std :: io , use std :: path :: PathBuf , use std :: time :: { Duration , Instant } , use super :: disk :: DiskUsage , use super :: transfer :: { MediaCategory , MediaFile , MediaItem , TransferDirection } 
 - **Types & Enums**:
   ```rust
   pub enum ItemFilter

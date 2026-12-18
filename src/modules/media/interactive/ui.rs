@@ -1,6 +1,7 @@
 pub mod files_view;
 pub mod footer;
 pub mod main_view;
+pub mod marquee;
 pub mod sub_view;
 pub mod trash_view;
 

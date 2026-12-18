@@ -14,6 +14,9 @@ use crossterm::{
 use ratatui::{backend::CrosstermBackend, Terminal};
 use std::io;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+const MARQUEE_TICK_MS: u64 = 200;
 
 use super::disk::DiskUsage;
 use super::transfer::{MediaCategory, MediaFile, MediaItem, TransferDirection};
@@ -94,6 +97,7 @@ pub struct AppState {
     pub trash_open: bool,
     pub trash_entries: Vec<crate::modules::media::trash::TrashEntry>,
     pub trash_cursor: usize,
+    pub trash_marquee_tick: usize,
     pub modal: Option<ConfirmState>,
 }
 
@@ -117,6 +121,7 @@ impl AppState {
             trash_open: false,
             trash_entries: crate::modules::media::trash::list_all(),
             trash_cursor: 0,
+            trash_marquee_tick: 0,
             modal: None,
         }
     }
@@ -283,17 +288,48 @@ fn run_event_loop(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     state: &mut AppState,
 ) -> Result<bool> {
+    let tick_rate = Duration::from_millis(MARQUEE_TICK_MS);
+    let mut last_tick = Instant::now();
     loop {
         terminal.draw(|f| ui::render_ui(f, state))?;
 
-        if let Event::Key(key) = event::read()? {
-            if key.kind == KeyEventKind::Press {
-                if let Some(res) = events::handle_key(key.code, state) {
-                    return Ok(res);
-                }
-            }
+        if let Some(res) = poll_next_event(state, tick_rate, &mut last_tick)? {
+            return Ok(res);
         }
     }
+}
+
+fn poll_next_event(
+    state: &mut AppState,
+    tick_rate: Duration,
+    last_tick: &mut Instant,
+) -> Result<Option<bool>> {
+    let animate = state.trash_open && state.modal.is_none() && !state.trash_entries.is_empty();
+    if !animate {
+        return read_key_event(state, last_tick);
+    }
+
+    let timeout = tick_rate.saturating_sub(last_tick.elapsed());
+    if event::poll(timeout)? {
+        return read_key_event(state, last_tick);
+    }
+    state.trash_marquee_tick = state.trash_marquee_tick.wrapping_add(1);
+    *last_tick = Instant::now();
+    Ok(None)
+}
+
+fn read_key_event(state: &mut AppState, last_tick: &mut Instant) -> Result<Option<bool>> {
+    let Event::Key(key) = event::read()? else {
+        return Ok(None);
+    };
+    if key.kind != KeyEventKind::Press {
+        return Ok(None);
+    }
+    let result = events::handle_key(key.code, state);
+    if state.trash_marquee_tick == 0 {
+        *last_tick = Instant::now();
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

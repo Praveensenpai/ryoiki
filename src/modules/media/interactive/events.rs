@@ -260,6 +260,7 @@ fn handle_main_key(code: KeyCode, state: &mut AppState) -> Option<bool> {
         }
         KeyCode::Char('t') => {
             state.trash_open = true;
+            state.trash_marquee_tick = 0;
             state.warning_msg = None;
             None
         }
@@ -294,7 +295,10 @@ fn handle_main_key(code: KeyCode, state: &mut AppState) -> Option<bool> {
 fn cycle_tab(state: &mut AppState) {
     match state.direction {
         TransferDirection::Push => state.direction = TransferDirection::Pull,
-        TransferDirection::Pull => state.trash_open = true,
+        TransferDirection::Pull => {
+            state.trash_open = true;
+            state.trash_marquee_tick = 0;
+        }
     }
     state.cursor = 0;
     state.warning_msg = None;
