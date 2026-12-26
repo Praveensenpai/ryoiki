@@ -23,55 +23,48 @@ pub fn handle_key(code: KeyCode, state: &mut AppState) -> Option<bool> {
     }
 }
 
+fn wrap_cursor(cursor: usize, len: usize, down: bool) -> usize {
+    if down {
+        if cursor + 1 < len {
+            cursor + 1
+        } else {
+            0
+        }
+    } else if cursor > 0 {
+        cursor - 1
+    } else {
+        len - 1
+    }
+}
+
+fn transfer_cost(is_pull: bool, missing: u64, size: u64) -> u64 {
+    if is_pull {
+        missing
+    } else {
+        size
+    }
+}
+
 fn handle_subview_key(
     code: KeyCode,
     state: &mut AppState,
     item_idx: usize,
-    mut cursor: usize,
+    cursor: usize,
 ) -> Option<bool> {
-    let seasons_len = state
+    let len = state
         .current_items()
         .get(item_idx)
         .map_or(0, |it| it.seasons.len());
-
     match code {
-        KeyCode::Up | KeyCode::Char('k') if seasons_len > 0 => {
-            state.warning_msg = None;
-            cursor = if cursor > 0 {
-                cursor - 1
-            } else {
-                seasons_len - 1
-            };
-            state.view_mode = ViewMode::SubView { item_idx, cursor };
-            None
+        KeyCode::Up | KeyCode::Char('k') if len > 0 => {
+            move_subview_cursor(state, item_idx, wrap_cursor(cursor, len, false));
         }
-        KeyCode::Down | KeyCode::Char('j') if seasons_len > 0 => {
-            state.warning_msg = None;
-            cursor = if cursor + 1 < seasons_len {
-                cursor + 1
-            } else {
-                0
-            };
-            state.view_mode = ViewMode::SubView { item_idx, cursor };
-            None
+        KeyCode::Down | KeyCode::Char('j') if len > 0 => {
+            move_subview_cursor(state, item_idx, wrap_cursor(cursor, len, true));
         }
-        KeyCode::Char(' ') => {
-            toggle_subview_season(state, item_idx, cursor);
-            None
-        }
-        KeyCode::Char('a') => {
-            select_all_subview_seasons(state, item_idx);
-            None
-        }
-        KeyCode::Char('n') => {
-            if let Some(item) = state.current_items_mut().get_mut(item_idx) {
-                for s in &mut item.seasons {
-                    s.is_selected = false;
-                }
-            }
-            state.warning_msg = None;
-            None
-        }
+        KeyCode::Char(' ') => toggle_subview_season(state, item_idx, cursor),
+        KeyCode::Char('a') => select_all_subview_seasons(state, item_idx),
+        KeyCode::Char('n') => clear_subview_seasons(state, item_idx),
         KeyCode::Char('v' | 'i') => {
             state.warning_msg = None;
             state.view_mode = ViewMode::FilesView {
@@ -79,89 +72,90 @@ fn handle_subview_key(
                 season_idx: Some(cursor),
                 cursor: 0,
             };
-            None
         }
-        KeyCode::Char('d') => {
-            trash::request_from_current(state);
-            None
-        }
+        KeyCode::Char('d') => trash::request_from_current(state),
         KeyCode::Enter | KeyCode::Esc | KeyCode::Left | KeyCode::Char('q') => {
             state.warning_msg = None;
             state.view_mode = ViewMode::Main;
-            None
         }
-        _ => None,
+        _ => {}
     }
+    None
 }
 
-fn toggle_subview_season(state: &mut AppState, item_idx: usize, cursor: usize) {
-    let (is_selected, season_cost) = {
-        let Some(item) = state.current_items().get(item_idx) else {
-            return;
-        };
-        let Some(season) = item.seasons.get(cursor) else {
-            return;
-        };
-        let cost = if state.direction == TransferDirection::Pull {
-            season.sync_status.missing_bytes
-        } else {
-            season.size_bytes
-        };
-        (season.is_selected, cost)
-    };
+fn move_subview_cursor(state: &mut AppState, item_idx: usize, cursor: usize) {
+    state.warning_msg = None;
+    state.view_mode = ViewMode::SubView { item_idx, cursor };
+}
 
-    if is_selected {
-        if let Some(item) = state.current_items_mut().get_mut(item_idx) {
-            if let Some(season) = item.seasons.get_mut(cursor) {
-                season.is_selected = false;
-            }
-        }
-        state.warning_msg = None;
-        return;
-    }
-
-    if !state.can_add_bytes(season_cost) {
-        let free = state.remaining_free_bytes().unwrap_or(0);
-        state.warning_msg = Some(format!(
-            "⚠️ Season exceeds free storage (free: {}, need: {})",
-            disk::format_bytes(free),
-            disk::format_bytes(season_cost)
-        ));
-        return;
-    }
-
+fn clear_subview_seasons(state: &mut AppState, item_idx: usize) {
     if let Some(item) = state.current_items_mut().get_mut(item_idx) {
-        if let Some(season) = item.seasons.get_mut(cursor) {
-            season.is_selected = true;
+        for s in &mut item.seasons {
+            s.is_selected = false;
         }
     }
     state.warning_msg = None;
 }
 
-fn select_all_subview_seasons(state: &mut AppState, item_idx: usize) {
-    let unselected: Vec<(usize, u64)> = {
-        let Some(item) = state.current_items().get(item_idx) else {
-            return;
-        };
-        let is_pull = state.direction == TransferDirection::Pull;
-        item.seasons
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| !s.is_selected)
-            .map(|(idx, s)| {
-                let sz = if is_pull {
-                    s.sync_status.missing_bytes
-                } else {
-                    s.size_bytes
-                };
-                (idx, sz)
-            })
-            .collect()
-    };
+fn set_season_selected(state: &mut AppState, item_idx: usize, s_idx: usize, val: bool) {
+    if let Some(s) = state
+        .current_items_mut()
+        .get_mut(item_idx)
+        .and_then(|it| it.seasons.get_mut(s_idx))
+    {
+        s.is_selected = val;
+    }
+}
 
-    let mut hit_limit = false;
-    let mut to_select = Vec::new();
-    let mut accumulated: u64 = 0;
+fn toggle_subview_season(state: &mut AppState, item_idx: usize, cursor: usize) {
+    let is_pull = state.direction == TransferDirection::Pull;
+    let Some(season) = state
+        .current_items()
+        .get(item_idx)
+        .and_then(|it| it.seasons.get(cursor))
+    else {
+        return;
+    };
+    let is_selected = season.is_selected;
+    let cost = transfer_cost(is_pull, season.sync_status.missing_bytes, season.size_bytes);
+
+    if is_selected {
+        set_season_selected(state, item_idx, cursor, false);
+        state.warning_msg = None;
+        return;
+    }
+    if !state.can_add_bytes(cost) {
+        let free = state.remaining_free_bytes().unwrap_or(0);
+        state.warning_msg = Some(format!(
+            "⚠️ Season exceeds free storage (free: {}, need: {})",
+            disk::format_bytes(free),
+            disk::format_bytes(cost)
+        ));
+        return;
+    }
+    set_season_selected(state, item_idx, cursor, true);
+    state.warning_msg = None;
+}
+
+fn select_all_subview_seasons(state: &mut AppState, item_idx: usize) {
+    let is_pull = state.direction == TransferDirection::Pull;
+    let Some(item) = state.current_items().get(item_idx) else {
+        return;
+    };
+    let unselected: Vec<(usize, u64)> = item
+        .seasons
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| !s.is_selected)
+        .map(|(i, s)| {
+            (
+                i,
+                transfer_cost(is_pull, s.sync_status.missing_bytes, s.size_bytes),
+            )
+        })
+        .collect();
+
+    let (mut hit_limit, mut to_select, mut accumulated) = (false, Vec::new(), 0u64);
     for (s_idx, sz) in unselected {
         let needed = accumulated.saturating_add(sz);
         if state.can_add_bytes(needed) {
@@ -172,122 +166,83 @@ fn select_all_subview_seasons(state: &mut AppState, item_idx: usize) {
             break;
         }
     }
-
-    if let Some(item) = state.current_items_mut().get_mut(item_idx) {
-        for s_idx in to_select {
-            if let Some(s) = item.seasons.get_mut(s_idx) {
-                s.is_selected = true;
-            }
-        }
+    for s_idx in to_select {
+        set_season_selected(state, item_idx, s_idx, true);
     }
-
-    if hit_limit {
-        state.warning_msg =
-            Some("⚠️ Limit reached: remaining seasons exceed free storage".to_string());
-    } else {
-        state.warning_msg = None;
-    }
+    state.warning_msg =
+        hit_limit.then(|| "⚠️ Limit reached: remaining seasons exceed free storage".to_string());
 }
 
 fn handle_main_key(code: KeyCode, state: &mut AppState) -> Option<bool> {
     let indices = state.filtered_indices();
-    let total = indices.len();
-
     match code {
-        KeyCode::Up | KeyCode::Char('k') => {
-            state.warning_msg = None;
-            if total > 0 {
-                state.cursor = if state.cursor > 0 {
-                    state.cursor - 1
-                } else {
-                    total - 1
-                };
-            }
-            None
-        }
-        KeyCode::Down | KeyCode::Char('j') => {
-            state.warning_msg = None;
-            if total > 0 {
-                state.cursor = if state.cursor + 1 < total {
-                    state.cursor + 1
-                } else {
-                    0
-                };
-            }
-            None
-        }
+        KeyCode::Up | KeyCode::Char('k') => move_main_cursor(state, indices.len(), false),
+        KeyCode::Down | KeyCode::Char('j') => move_main_cursor(state, indices.len(), true),
         KeyCode::Char(' ') => {
             if let Some(&real_idx) = indices.get(state.cursor) {
                 state.toggle_main_item(real_idx);
             }
-            None
         }
-        KeyCode::Enter | KeyCode::Right | KeyCode::Char('o') => {
-            if let Some(&real_idx) = indices.get(state.cursor) {
-                let has_seasons = state
-                    .current_items()
-                    .get(real_idx)
-                    .is_some_and(MediaItem::has_seasons);
-                if has_seasons {
-                    state.view_mode = ViewMode::SubView {
-                        item_idx: real_idx,
-                        cursor: 0,
-                    };
-                } else {
-                    state.view_mode = ViewMode::FilesView {
-                        item_idx: real_idx,
-                        season_idx: None,
-                        cursor: 0,
-                    };
-                }
-            }
-            None
-        }
-        KeyCode::Char('v' | 'i') => {
-            if let Some(&real_idx) = indices.get(state.cursor) {
-                state.view_mode = ViewMode::FilesView {
-                    item_idx: real_idx,
-                    season_idx: None,
-                    cursor: 0,
-                };
-            }
-            None
-        }
-        KeyCode::Char('p') => Some(true),
-        KeyCode::Tab => {
-            cycle_tab(state);
-            None
-        }
+        KeyCode::Enter | KeyCode::Right | KeyCode::Char('o') => open_main_item(state, &indices),
+        KeyCode::Char('v' | 'i') => open_main_files(state, &indices),
+        KeyCode::Char('p') => return Some(true),
+        KeyCode::Tab => cycle_tab(state),
         KeyCode::Char('t') => {
             state.trash_open = true;
             state.trash_marquee_tick = 0;
             state.warning_msg = None;
-            None
         }
-        KeyCode::Char('d') => {
-            trash::request_from_current(state);
-            None
-        }
-        KeyCode::Char('a') => {
-            select_all_main_items(state, &indices);
-            None
-        }
-        KeyCode::Char('n') => {
-            deselect_all_main_items(state, &indices);
-            None
-        }
+        KeyCode::Char('d') => trash::request_from_current(state),
+        KeyCode::Char('a') => select_all_main_items(state, &indices),
+        KeyCode::Char('n') => deselect_all_main_items(state, &indices),
         KeyCode::Char('f') => {
             state.filter = state.filter.next();
             state.cursor = 0;
             state.warning_msg = None;
-            None
         }
-        KeyCode::Char('r' | 'R') => {
-            state.reload_libraries();
-            None
+        KeyCode::Char('r' | 'R') => state.reload_libraries(),
+        KeyCode::Char('q') | KeyCode::Esc => return Some(false),
+        _ => {}
+    }
+    None
+}
+
+fn move_main_cursor(state: &mut AppState, total: usize, down: bool) {
+    state.warning_msg = None;
+    if total > 0 {
+        state.cursor = wrap_cursor(state.cursor, total, down);
+    }
+}
+
+fn open_main_item(state: &mut AppState, indices: &[usize]) {
+    let Some(&real_idx) = indices.get(state.cursor) else {
+        return;
+    };
+    let has_seasons = state
+        .current_items()
+        .get(real_idx)
+        .is_some_and(MediaItem::has_seasons);
+    state.view_mode = if has_seasons {
+        ViewMode::SubView {
+            item_idx: real_idx,
+            cursor: 0,
         }
-        KeyCode::Char('q') | KeyCode::Esc => Some(false),
-        _ => None,
+    } else {
+        ViewMode::FilesView {
+            item_idx: real_idx,
+            season_idx: None,
+            cursor: 0,
+        }
+    };
+}
+
+fn open_main_files(state: &mut AppState, indices: &[usize]) {
+    if let Some(&real_idx) = indices.get(state.cursor) {
+        state.view_mode = ViewMode::FilesView {
+            item_idx: real_idx,
+            season_idx: None,
+            cursor: 0,
+        };
     }
 }
 
@@ -304,74 +259,72 @@ fn cycle_tab(state: &mut AppState) {
     state.warning_msg = None;
 }
 
-fn select_all_main_items(state: &mut AppState, indices: &[usize]) {
-    let mut hit_limit = false;
-    let mut accumulated: u64 = 0;
-    let mut items_to_select = Vec::new();
-    let mut seasons_to_select: Vec<(usize, usize)> = Vec::new();
-    let is_pull = state.direction == TransferDirection::Pull;
+#[derive(Default)]
+struct SelectPlan {
+    accumulated: u64,
+    hit_limit: bool,
+    items: Vec<usize>,
+    seasons: Vec<(usize, usize)>,
+}
 
-    for &idx in indices {
-        let Some(item) = state.current_items().get(idx) else {
-            continue;
-        };
-        if item.has_seasons() {
-            for (s_idx, s) in item.seasons.iter().enumerate() {
-                if !s.is_selected {
-                    let cost = if is_pull {
-                        s.sync_status.missing_bytes
-                    } else {
-                        s.size_bytes
-                    };
-                    let needed = accumulated.saturating_add(cost);
-                    if state.can_add_bytes(needed) {
-                        accumulated = needed;
-                        seasons_to_select.push((idx, s_idx));
-                    } else {
-                        hit_limit = true;
-                        break;
-                    }
-                }
-            }
+impl SelectPlan {
+    fn try_add(&mut self, state: &AppState, cost: u64) -> bool {
+        let needed = self.accumulated.saturating_add(cost);
+        if state.can_add_bytes(needed) {
+            self.accumulated = needed;
+            true
         } else {
-            let is_sel = state.is_selected(idx);
-            if !is_sel {
-                let cost = if is_pull {
-                    item.sync_status.missing_bytes
-                } else {
-                    item.size_bytes
-                };
-                let needed = accumulated.saturating_add(cost);
-                if state.can_add_bytes(needed) {
-                    accumulated = needed;
-                    items_to_select.push(idx);
-                } else {
-                    hit_limit = true;
-                }
-            }
+            self.hit_limit = true;
+            false
         }
     }
+}
 
-    for (item_idx, s_idx) in seasons_to_select {
-        if let Some(item) = state.current_items_mut().get_mut(item_idx) {
-            if let Some(s) = item.seasons.get_mut(s_idx) {
-                s.is_selected = true;
+fn queue_main_item(state: &AppState, idx: usize, plan: &mut SelectPlan) {
+    let Some(item) = state.current_items().get(idx) else {
+        return;
+    };
+    let is_pull = state.direction == TransferDirection::Pull;
+    if item.has_seasons() {
+        for (s_idx, s) in item
+            .seasons
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| !s.is_selected)
+        {
+            let cost = transfer_cost(is_pull, s.sync_status.missing_bytes, s.size_bytes);
+            if !plan.try_add(state, cost) {
+                break;
             }
+            plan.seasons.push((idx, s_idx));
         }
+        return;
     }
+    if state.is_selected(idx) {
+        return;
+    }
+    let cost = transfer_cost(is_pull, item.sync_status.missing_bytes, item.size_bytes);
+    if plan.try_add(state, cost) {
+        plan.items.push(idx);
+    }
+}
 
-    for idx in items_to_select {
+fn select_all_main_items(state: &mut AppState, indices: &[usize]) {
+    let mut plan = SelectPlan::default();
+    for &idx in indices {
+        queue_main_item(state, idx, &mut plan);
+    }
+    for (item_idx, s_idx) in plan.seasons {
+        set_season_selected(state, item_idx, s_idx, true);
+    }
+    for idx in plan.items {
         if let Some(val) = state.current_selected().get_mut(idx) {
             *val = true;
         }
     }
-
-    if hit_limit {
-        state.warning_msg =
-            Some("⚠️ Limit reached: selected items up to available storage".to_string());
-    } else {
-        state.warning_msg = None;
-    }
+    state.warning_msg = plan
+        .hit_limit
+        .then(|| "⚠️ Limit reached: selected items up to available storage".to_string());
 }
 
 fn deselect_all_main_items(state: &mut AppState, indices: &[usize]) {

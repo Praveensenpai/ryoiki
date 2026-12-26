@@ -111,21 +111,25 @@ pub struct AudioStripArgs {
 
 pub fn handle_cli(cmd: NotifySubcommand) -> Result<()> {
     let config = TelegramConfig::load()?;
+    if let Some(msg) = dispatch_notify_cmd(cmd, &config)? {
+        println!("  {} {msg}", "✔".green().bold());
+    }
+    Ok(())
+}
+
+fn dispatch_notify_cmd(cmd: NotifySubcommand, config: &TelegramConfig) -> Result<Option<String>> {
     match cmd {
         NotifySubcommand::Send {
             message,
             title,
             level,
         } => {
-            system::send_custom_notification(&config, &message, title.as_deref(), &level)?;
-            println!("  {} Telegram notification sent", "✔".green().bold());
+            system::send_custom_notification(config, &message, title.as_deref(), &level)?;
+            Ok(Some("Telegram notification sent".to_string()))
         }
         NotifySubcommand::Boot => {
-            system::send_boot_notification(&config)?;
-            println!(
-                "  {} Boot notification sent to Telegram",
-                "✔".green().bold()
-            );
+            system::send_boot_notification(config)?;
+            Ok(Some("Boot notification sent to Telegram".to_string()))
         }
         NotifySubcommand::Login {
             user,
@@ -134,54 +138,59 @@ pub fn handle_cli(cmd: NotifySubcommand) -> Result<()> {
             tty,
         } => {
             system::send_login_notification(
-                &config,
+                config,
                 user.as_deref(),
                 ip.as_deref(),
                 service.as_deref(),
                 tty.as_deref(),
             );
+            Ok(None)
         }
         NotifySubcommand::Torrent { event, hash } => {
             crate::modules::torrent::notify::execute(&event, &hash)?;
+            Ok(None)
         }
         NotifySubcommand::Started { hash } => {
             crate::modules::torrent::notify::execute("started", &hash)?;
+            Ok(None)
         }
         NotifySubcommand::Completed { hash } => {
             crate::modules::torrent::notify::execute("completed", &hash)?;
+            Ok(None)
         }
+        other => dispatch_system_cmd(other, config),
+    }
+}
+
+fn dispatch_system_cmd(cmd: NotifySubcommand, config: &TelegramConfig) -> Result<Option<String>> {
+    match cmd {
         NotifySubcommand::Serve { port } => {
-            server::run_server(config, port)?;
+            server::run_server(config.clone(), port)?;
+            Ok(None)
         }
         NotifySubcommand::InstallHooks => {
-            let exe = std::env::current_exe()?;
-            hooks::install_hooks(&exe);
+            hooks::install_hooks(&std::env::current_exe()?);
+            Ok(None)
         }
         NotifySubcommand::Power { status } => {
-            power::send_power_event(&config, &status)?;
-            println!(
-                "  {} Power event ({status}) sent to Telegram",
-                "✔".green().bold()
-            );
+            power::send_power_event(config, &status)?;
+            Ok(Some(format!("Power event ({status}) sent to Telegram")))
         }
         NotifySubcommand::BatteryWatch => {
             println!("  {} Starting battery watcher…", "▶".cyan().bold());
-            power::run_battery_watch(&config)?;
+            power::run_battery_watch(config)?;
+            Ok(None)
         }
         NotifySubcommand::Shutdown => {
-            shutdown::send_shutdown_notification(&config)?;
-            println!(
-                "  {} Shutdown notification sent to Telegram",
-                "✔".green().bold()
-            );
+            shutdown::send_shutdown_notification(config)?;
+            Ok(Some("Shutdown notification sent to Telegram".to_string()))
         }
         NotifySubcommand::AudioStrip(args) => {
-            system::send_audio_strip_notification(&config, &args)?;
-            println!(
-                "  {} Audio strip notification sent to Telegram",
-                "✔".green().bold()
-            );
+            system::send_audio_strip_notification(config, &args)?;
+            Ok(Some(
+                "Audio strip notification sent to Telegram".to_string(),
+            ))
         }
+        _ => Ok(None),
     }
-    Ok(())
 }

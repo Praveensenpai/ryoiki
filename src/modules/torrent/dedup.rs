@@ -63,24 +63,55 @@ fn extract_dn_param(magnet: &str) -> Option<String> {
     None
 }
 
+fn decode_percent_byte(bytes: &mut std::str::Bytes<'_>) -> Option<char> {
+    let pair = [bytes.next()?, bytes.next()?];
+    let hex = std::str::from_utf8(&pair).ok()?;
+    u8::from_str_radix(hex, 16).ok().map(char::from)
+}
+
 fn url_decode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut bytes = s.bytes();
     while let Some(b) = bytes.next() {
-        if b == b'%' {
-            if let (Some(c1), Some(c2)) = (bytes.next(), bytes.next()) {
-                if let Ok(v) = u8::from_str_radix(std::str::from_utf8(&[c1, c2]).unwrap_or(""), 16)
-                {
-                    out.push(v as char);
-                }
-            }
-        } else if b == b'+' {
-            out.push(' ');
-        } else {
-            out.push(b as char);
+        match b {
+            b'%' => out.extend(decode_percent_byte(&mut bytes)),
+            b'+' => out.push(' '),
+            _ => out.push(char::from(b)),
         }
     }
     out
+}
+
+struct TrackedPartition {
+    local: Vec<PathBuf>,
+    missing: Vec<PathBuf>,
+    healed: Vec<(PathBuf, PathBuf)>,
+}
+
+fn partition_tracked_files(tracked_files: &[PathBuf]) -> TrackedPartition {
+    let mut part = TrackedPartition {
+        local: Vec::new(),
+        missing: Vec::new(),
+        healed: Vec::new(),
+    };
+    for path in tracked_files {
+        if path.exists() {
+            part.local.push(path.clone());
+        } else if let Some(found) = find_renamed_sibling(path) {
+            part.local.push(found.clone());
+            part.healed.push((path.clone(), found));
+        } else {
+            part.missing.push(path.clone());
+        }
+    }
+    part
+}
+
+fn cloud_pairs_for(paths: &[PathBuf]) -> Vec<(PathBuf, PathBuf)> {
+    paths
+        .iter()
+        .filter_map(|p| find_in_google_drive(p).map(|cloud| (cloud, p.clone())))
+        .collect()
 }
 
 /// Checks whether media for this exact torrent magnet is available locally or in Google Drive.
@@ -95,79 +126,46 @@ pub fn check_already_available(magnet_or_url: &str) -> Availability {
     };
 
     let history = super::history::load_history();
-    let Some(record) = history.entries.get(h) else {
+    let tracked_files = history
+        .entries
+        .get(h)
+        .map(|record| {
+            let files = if record.files.is_empty() {
+                record.paths.clone()
+            } else {
+                record.files.iter().map(|f| f.path.clone()).collect()
+            };
+            (files, record.title.clone())
+        })
+        .filter(|(files, _)| !files.is_empty());
+    let Some((tracked_files, title)) = tracked_files else {
         return Availability::NotAvailable {
             hash,
             display_name: dn,
         };
     };
 
-    let tracked_files: Vec<PathBuf> = if record.files.is_empty() {
-        record.paths.clone()
-    } else {
-        record.files.iter().map(|f| f.path.clone()).collect()
-    };
-
-    if tracked_files.is_empty() {
-        return Availability::NotAvailable {
-            hash,
-            display_name: dn,
-        };
+    let mut part = partition_tracked_files(&tracked_files);
+    if !part.healed.is_empty() {
+        let _ = super::history::heal_record_paths(h, &part.healed);
     }
-
-    let mut local_paths = Vec::new();
-    let mut missing = Vec::new();
-    let mut healed: Vec<(PathBuf, PathBuf)> = Vec::new();
-    for path in &tracked_files {
-        if path.exists() {
-            local_paths.push(path.clone());
-        } else if let Some(found) = find_renamed_sibling(path) {
-            local_paths.push(found.clone());
-            healed.push((path.clone(), found));
-        } else {
-            missing.push(path.clone());
-        }
-    }
-
-    if !healed.is_empty() {
-        let _ = super::history::heal_record_paths(h, &healed);
-    }
-
-    if !local_paths.is_empty() {
-        // Complete a partial set: pull any missing variants back from Drive so
-        // the library is whole instead of silently shipping one variant.
-        let pairs: Vec<(PathBuf, PathBuf)> = missing
-            .iter()
-            .filter_map(|p| find_in_google_drive(p).map(|cloud| (cloud, p.clone())))
-            .collect();
+    if !part.local.is_empty() {
+        let pairs = cloud_pairs_for(&part.missing);
         if !pairs.is_empty() {
             let _ = restore_from_cloud(&pairs);
-            for (_, dest) in &pairs {
-                if dest.exists() {
-                    local_paths.push(dest.clone());
-                }
-            }
+            part.local
+                .extend(pairs.into_iter().map(|(_, d)| d).filter(|d| d.exists()));
         }
         return Availability::Local {
-            paths: local_paths,
-            title: record.title.clone(),
+            paths: part.local,
+            title,
         };
     }
 
-    let mut cloud_pairs = Vec::new();
-    for local_path in &tracked_files {
-        if let Some(cloud_path) = find_in_google_drive(local_path) {
-            cloud_pairs.push((cloud_path, local_path.clone()));
-        }
+    let pairs = cloud_pairs_for(&tracked_files);
+    if !pairs.is_empty() {
+        return Availability::Cloud { pairs, title };
     }
-
-    if !cloud_pairs.is_empty() {
-        return Availability::Cloud {
-            pairs: cloud_pairs,
-            title: record.title.clone(),
-        };
-    }
-
     Availability::NotAvailable {
         hash,
         display_name: dn,

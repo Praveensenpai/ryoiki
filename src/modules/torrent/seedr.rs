@@ -134,6 +134,46 @@ pub fn spawn_seedr_download(magnet: &str, api_port: u16) -> Result<()> {
     Ok(())
 }
 
+fn organize_and_record(
+    target: &Path,
+    client: &Client,
+    hash: Option<&str>,
+    api_key: Option<&str>,
+) -> usize {
+    let Ok(results) =
+        crate::modules::media::organizer::organize_path(target, client, api_key, false)
+    else {
+        return 0;
+    };
+    let mut tracked = Vec::new();
+    for org in &results {
+        tracked.push(super::history::create_tracked_file(
+            org.dest_path.clone(),
+            "original",
+        ));
+        if let Some(ref mp) = org.multi_path {
+            tracked.push(super::history::create_tracked_file(mp.clone(), "multi"));
+        }
+    }
+    if let Some(first) = results.first() {
+        let _ = super::history::record_download_history(hash, &first.media_info, tracked);
+    }
+    results.len()
+}
+
+fn completion_status(organized_count: usize, file_name: &str) -> (String, String) {
+    let cloud_msg = match cleanup_seedr_cloud(file_name) {
+        Ok(()) => "Removed from Seedr cloud".to_string(),
+        Err(e) => format!("Cloud cleanup failed: {e}"),
+    };
+    let status_msg = if organized_count > 0 {
+        format!("Organized {organized_count} file(s) into Jellyfin")
+    } else {
+        "Cleaned up from Seedr & qBittorrent".to_string()
+    };
+    (status_msg, cloud_msg)
+}
+
 /// Handles a successful Seedr download notification by cleaning up from qBittorrent and alerting.
 ///
 /// # Errors
@@ -149,9 +189,12 @@ pub fn handle_seedr_completion(
         .timeout(Duration::from_secs(10))
         .build()
         .context("Failed to build HTTP client for qBittorrent cleanup")?;
-
-    let sz_mb = total_bytes / 1_048_576;
-    let path_display = dest_path.unwrap_or("torrents/");
+    let organized_count = resolve_seedr_target(file_name, dest_path).map_or(0, |target| {
+        organize_and_record(&target, &client, hash, config.gemini_api_key.as_deref())
+    });
+    // Keep files: qBittorrent shares ~/torrents with seedr-dl.
+    cleanup_qbittorrent(&client, &config.qbittorrent_url, hash, file_name);
+    let (status_msg, cloud_msg) = completion_status(organized_count, file_name);
     let display_name = if file_name.starts_with("folder-") {
         dest_path
             .and_then(|p| Path::new(p).file_name()?.to_str())
@@ -159,68 +202,23 @@ pub fn handle_seedr_completion(
     } else {
         file_name
     };
-    let (organized_count, organized_results) =
-        if let Some(target) = resolve_seedr_target(file_name, dest_path) {
-            let api_key = config.gemini_api_key.as_deref();
-            crate::modules::media::organizer::organize_path(&target, &client, api_key, false)
-                .map_or((0, Vec::new()), |r| (r.len(), r))
-        } else {
-            (0, Vec::new())
-        };
-
-    if !organized_results.is_empty() {
-        let mut tracked_files = Vec::new();
-        for org in &organized_results {
-            tracked_files.push(super::history::create_tracked_file(
-                org.dest_path.clone(),
-                "original",
-            ));
-            if let Some(ref mp) = org.multi_path {
-                tracked_files.push(super::history::create_tracked_file(mp.clone(), "multi"));
-            }
-        }
-        if let Some(first) = organized_results.first() {
-            let _ = super::history::record_download_history(hash, &first.media_info, tracked_files);
-        }
-    }
-
-    // Remove the qBittorrent fallback record only AFTER organizing moved the
-    // media out of the shared download dir. Keep the files: qBittorrent's save
-    // path is the same ~/torrents dir seedr-dl wrote to, so deleting them here
-    // would destroy the download before it could be organized.
-    cleanup_qbittorrent(&client, &config.qbittorrent_url, hash, file_name);
-
-    let cloud_result = cleanup_seedr_cloud(file_name);
-    let cloud_msg = match &cloud_result {
-        Ok(()) => "Removed from Seedr cloud".to_string(),
-        Err(e) => format!("Cloud cleanup failed: {e}"),
-    };
-
-    let status_msg = if organized_count > 0 {
-        format!("Organized {organized_count} file(s) into Jellyfin")
-    } else {
-        "Cleaned up from Seedr & qBittorrent".to_string()
-    };
-
+    let size = format!("{} MB", total_bytes / 1_048_576);
     let card = crate::notify::client::format_card(
         "Seedr",
         "✅ <b>SEEDR DOWNLOAD COMPLETE</b>",
         &[
             ("File:", display_name),
-            ("Size:", &format!("{sz_mb} MB")),
-            ("Path:", path_display),
+            ("Size:", &size),
+            ("Path:", dest_path.unwrap_or("torrents/")),
             ("Status:", &status_msg),
             ("Cloud:", &cloud_msg),
         ],
     );
-
     if let Some(h) = hash {
         remove_pending_magnet(h);
     }
-
     crate::notify::client::send_alert(&config.bot_token, &config.chat_id, &card)?;
     let _ = crate::modules::jellyfin::api::refresh_library_auto();
-
     if let Some(h) = hash {
         super::scheduler::handle_seedr_done(h, config);
     }

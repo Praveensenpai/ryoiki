@@ -170,26 +170,7 @@ pub fn execute_file_organize(
     let has_multiple_audio = probe.is_none_or(super::probe::needs_language_decision);
     let is_anime = matches!(media_info.media_type, MediaType::Anime);
     let (final_dest, multi_path, audio_summary) = if has_multiple_audio {
-        // Check if the [Multi] sidecar actually exists on disk before trying to strip
-        let (_, has_multi_sidecar) = find_multi_sidecar(&dest_path, &dest_dir);
-
-        if has_multi_sidecar {
-            let outcome = super::audio::strip_audio_auto(&dest_path, !is_anime);
-            let mut summary = super::audio::AudioStripSummary::default();
-            summary.record(&outcome);
-            match outcome {
-                super::audio::StripOutcome::Stripped {
-                    original_path,
-                    multi_path,
-                    ..
-                } => (original_path, multi_path, summary),
-                super::audio::StripOutcome::Preserved { path } => (path, None, summary),
-                super::audio::StripOutcome::Failed => (dest_path, None, summary),
-            }
-        } else {
-            // [Multi] sidecar doesn't exist, skip stripping entirely
-            (dest_path, None, super::audio::AudioStripSummary::default())
-        }
+        strip_multi_audio_if_present(&dest_path, &dest_dir, is_anime)
     } else {
         (dest_path, None, super::audio::AudioStripSummary::default())
     };
@@ -203,34 +184,49 @@ pub fn execute_file_organize(
     })
 }
 
+fn strip_multi_audio_if_present(
+    dest_path: &Path,
+    dest_dir: &Path,
+    is_anime: bool,
+) -> (PathBuf, Option<PathBuf>, super::audio::AudioStripSummary) {
+    // Check if the [Multi] sidecar actually exists on disk before trying to strip
+    let (_, has_multi_sidecar) = find_multi_sidecar(dest_path, dest_dir);
+    if !has_multi_sidecar {
+        return (
+            dest_path.to_path_buf(),
+            None,
+            super::audio::AudioStripSummary::default(),
+        );
+    }
+
+    let outcome = super::audio::strip_audio_auto(dest_path, !is_anime);
+    let mut summary = super::audio::AudioStripSummary::default();
+    summary.record(&outcome);
+    match outcome {
+        super::audio::StripOutcome::Stripped {
+            original_path,
+            multi_path,
+            ..
+        } => (original_path, multi_path, summary),
+        super::audio::StripOutcome::Preserved { path } => (path, None, summary),
+        super::audio::StripOutcome::Failed => (dest_path.to_path_buf(), None, summary),
+    }
+}
+
 pub fn organize_path(
     target: &Path,
     client: &Client,
     api_key: Option<&str>,
     dry_run: bool,
 ) -> Result<Vec<OrganizeResult>> {
-    let mut results = Vec::new();
-
     if target.is_file() {
-        if is_video_file(target) {
-            let classified = classify_video_files(&[target.to_path_buf()], client, api_key, None);
-            if let Some((vf, info, probe)) = classified.into_iter().next() {
-                if !is_skippable_extra(&info, &vf.to_string_lossy(), probe.as_ref()) {
-                    let res = execute_file_organize(&vf, info, probe.as_ref(), dry_run)?;
-                    results.push(res);
-                    if !dry_run {
-                        crate::modules::jellyfin::api::refresh_library_async();
-                    }
-                }
-            }
-        }
-        return Ok(results);
+        return organize_single_file(target, client, api_key, dry_run);
     }
-
     if !target.is_dir() {
-        return Ok(results);
+        return Ok(Vec::new());
     }
 
+    let mut results = Vec::new();
     let mut video_files = Vec::new();
     find_videos_recursive(target, &mut video_files)?;
 
@@ -262,6 +258,29 @@ pub fn organize_path(
     }
 
     Ok(results)
+}
+
+fn organize_single_file(
+    target: &Path,
+    client: &Client,
+    api_key: Option<&str>,
+    dry_run: bool,
+) -> Result<Vec<OrganizeResult>> {
+    if !is_video_file(target) {
+        return Ok(Vec::new());
+    }
+    let classified = classify_video_files(&[target.to_path_buf()], client, api_key, None);
+    let Some((vf, info, probe)) = classified.into_iter().next() else {
+        return Ok(Vec::new());
+    };
+    if is_skippable_extra(&info, &vf.to_string_lossy(), probe.as_ref()) {
+        return Ok(Vec::new());
+    }
+    let res = execute_file_organize(&vf, info, probe.as_ref(), dry_run)?;
+    if !dry_run {
+        crate::modules::jellyfin::api::refresh_library_async();
+    }
+    Ok(vec![res])
 }
 
 pub fn find_videos_recursive(dir: &Path, list: &mut Vec<PathBuf>) -> Result<()> {

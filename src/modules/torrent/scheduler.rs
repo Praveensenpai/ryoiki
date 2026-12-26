@@ -189,6 +189,34 @@ fn preempt_slow_active(q: &mut queue::SeedrQueue, config: &TelegramConfig) -> bo
     true
 }
 
+fn reap_before_promote(entries: &[QueueEntry]) -> std::collections::HashSet<String> {
+    let tracked = super::seedr_reaper::tracked_names_from(entries);
+    if let Some(removed) = super::seedr_reaper::reap_untracked_cloud_with(&tracked) {
+        if !removed.is_empty() {
+            super::seedr_reaper::notify_reaped(&removed);
+        }
+    }
+    tracked
+}
+
+fn handle_space_blocked(
+    q: &mut queue::SeedrQueue,
+    tracked: &std::collections::HashSet<String>,
+    blocked: (&str, u64, u64),
+    config: &TelegramConfig,
+) -> Option<String> {
+    let (name, needed, free) = blocked;
+    let policy = QueuePolicy::parse(&config.seedr_queue_policy);
+    let freed = super::seedr_eviction::free_space_for_with(tracked, needed);
+    if freed.is_some_and(|bytes| bytes >= needed) {
+        if let Promotion::Start(hash) = pick_promotion(&q.entries, policy, freed, Some(needed)) {
+            return start_entry(q, &hash, config);
+        }
+    }
+    notify_space_blocked(name, needed, freed.unwrap_or(free));
+    None
+}
+
 /// Starts the next queued magnet once the slot frees. Returns its hash if started.
 ///
 /// The queue lock is held across the space probe and process spawn so the
@@ -197,16 +225,8 @@ fn preempt_slow_active(q: &mut queue::SeedrQueue, config: &TelegramConfig) -> bo
 pub(crate) fn promote_next_locked(config: &TelegramConfig) -> Option<String> {
     let mut q = queue::load();
     let policy = QueuePolicy::parse(&config.seedr_queue_policy);
-
-    // Clear manual Seedr entries before probing free space. This function runs
-    // with the queue lock held, so the tracked set is derived from the queue we
-    // already loaded instead of re-entering the non-reentrant lock.
-    let tracked = super::seedr_reaper::tracked_names_from(&q.entries);
-    if let Some(removed) = super::seedr_reaper::reap_untracked_cloud_with(&tracked) {
-        if !removed.is_empty() {
-            super::seedr_reaper::notify_reaped(&removed);
-        }
-    }
+    // Queue lock is already held, so derive tracked names from `q` directly.
+    let tracked = reap_before_promote(&q.entries);
 
     loop {
         let Promotion::Start(candidate) = pick_promotion(&q.entries, policy, None, None) else {
@@ -221,36 +241,23 @@ pub(crate) fn promote_next_locked(config: &TelegramConfig) -> Option<String> {
         let needed = api::get_torrent_size(&candidate, &config.qbittorrent_url);
         let snap = super::seedr_tasks::seedr_space_snapshot();
         let cap = hard_cap_bytes(config, snap.map(|(_, max)| max));
-
-        if let Some(bytes) = needed {
-            if bytes > cap {
-                let name = q
-                    .entries
-                    .iter()
-                    .find(|e| e.hash == candidate)
-                    .map_or_else(|| candidate.clone(), |e| e.name.clone());
-                q.remove(&candidate);
-                let _ = queue::save(&q);
-                notify_too_large(&name, bytes, cap);
-                continue;
-            }
+        if let Some(bytes) = needed.filter(|&b| b > cap) {
+            let name = q
+                .entries
+                .iter()
+                .find(|e| e.hash == candidate)
+                .map_or_else(|| candidate.clone(), |e| e.name.clone());
+            q.remove(&candidate);
+            let _ = queue::save(&q);
+            notify_too_large(&name, bytes, cap);
+            continue;
         }
 
         let free = snap.map(|(avail, _)| avail);
         return match pick_promotion(&q.entries, policy, free, needed) {
             Promotion::Start(hash) => start_entry(&mut q, &hash, config),
             Promotion::SpaceBlocked { name, needed, free } => {
-                let freed = super::seedr_eviction::free_space_for_with(&tracked, needed);
-                if freed.is_some_and(|bytes| bytes >= needed) {
-                    if let Promotion::Start(hash) =
-                        pick_promotion(&q.entries, policy, freed, Some(needed))
-                    {
-                        return start_entry(&mut q, &hash, config);
-                    }
-                }
-                let remaining = freed.unwrap_or(free);
-                notify_space_blocked(&name, needed, remaining);
-                None
+                handle_space_blocked(&mut q, &tracked, (&name, needed, free), config)
             }
             Promotion::Idle => None,
         };

@@ -3,8 +3,9 @@
 use colored::Colorize;
 use std::fs;
 
-use super::decisions;
-use super::decisions::DecisionRecord;
+use super::decisions::{self, DecisionRecord, DecisionStore, PendingDecision};
+
+const AUTO_REMOVE_DAYS: u64 = 14;
 
 /// Removes `[Multi]` sidecars for decisions that have been pending (or
 /// resolved) for at least 14 days. Only distinct sidecars are deleted; a
@@ -13,11 +14,17 @@ use super::decisions::DecisionRecord;
 ///
 /// Returns the number of sidecars removed.
 pub fn cleanup_stale_multis() -> usize {
-    const AUTO_REMOVE_DAYS: u64 = 14;
     let Ok(mut store) = decisions::load() else {
         return 0;
     };
     let now = decisions::now_secs();
+    let mut removed = prune_expired_pending(&mut store, now);
+    removed += prune_expired_history(&mut store.history, now);
+    let _ = decisions::save(&store);
+    removed
+}
+
+fn prune_expired_pending(store: &mut DecisionStore, now: u64) -> usize {
     let mut removed = 0usize;
     let mut drop_indices: Vec<usize> = Vec::new();
 
@@ -43,33 +50,40 @@ pub fn cleanup_stale_multis() -> usize {
 
     for i in drop_indices.into_iter().rev() {
         let entry = store.pending.remove(i);
-        let id = entry.id.clone();
-        let created = entry.created_secs;
-        if let Some(rec) = store.history.iter_mut().find(|r| r.id == id) {
-            rec.chosen = "removed [Multi]".to_string();
-            rec.decided_secs = now;
-            rec.auto = true;
-            rec.silenced = true;
-            if rec.created_secs == 0 {
-                rec.created_secs = created;
-            }
-            rec.multi_path = Some(entry.multi_path.clone());
-        } else {
-            store.history.push(DecisionRecord {
-                id,
-                title: entry.title.clone(),
-                chosen: "removed [Multi]".to_string(),
-                decided_secs: now,
-                auto: true,
-                silenced: true,
-                created_secs: created,
-                multi_path: Some(entry.multi_path.clone()),
-            });
+        record_removed_pending(&mut store.history, &entry, now);
+    }
+    removed
+}
+
+fn record_removed_pending(history: &mut Vec<DecisionRecord>, entry: &PendingDecision, now: u64) {
+    let id = entry.id.clone();
+    if let Some(rec) = history.iter_mut().find(|r| r.id == id) {
+        rec.chosen = "removed [Multi]".to_string();
+        rec.decided_secs = now;
+        rec.auto = true;
+        rec.silenced = true;
+        if rec.created_secs == 0 {
+            rec.created_secs = entry.created_secs;
         }
+        rec.multi_path = Some(entry.multi_path.clone());
+        return;
     }
 
-    // History entries resolved at least 14 days ago: drop their [Multi] sidecar.
-    for rec in &mut store.history {
+    history.push(DecisionRecord {
+        id,
+        title: entry.title.clone(),
+        chosen: "removed [Multi]".to_string(),
+        decided_secs: now,
+        auto: true,
+        silenced: true,
+        created_secs: entry.created_secs,
+        multi_path: Some(entry.multi_path.clone()),
+    });
+}
+
+fn prune_expired_history(history: &mut [DecisionRecord], now: u64) -> usize {
+    let mut removed = 0usize;
+    for rec in history {
         let Some(mp) = rec.multi_path.clone() else {
             continue;
         };
@@ -83,7 +97,6 @@ pub fn cleanup_stale_multis() -> usize {
         {
             continue;
         }
-        // Only sidecars.
         let is_sidecar = mp
             .file_name()
             .and_then(|n| n.to_str())
@@ -103,7 +116,5 @@ pub fn cleanup_stale_multis() -> usize {
         }
         rec.multi_path = None;
     }
-
-    let _ = decisions::save(&store);
     removed
 }

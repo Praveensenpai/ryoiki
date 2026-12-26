@@ -1,6 +1,5 @@
 use anyhow::{Context, Result};
 use serde::Deserialize;
-use std::fmt::Write as _;
 use std::path::Path;
 
 use super::super::{ClassificationEngine, MediaInfo, MediaType};
@@ -233,21 +232,25 @@ fn replace_resolution_bracket(stem: &str, canonical: &str) -> Option<String> {
     let bytes = stem.as_bytes();
     let mut index = 0;
     while index < bytes.len() {
-        if bytes[index] == b'[' {
-            if let Some(rel) = stem[index + 1..].find(']') {
-                let close = index + 1 + rel;
-                if crate::modules::media::probe::is_resolution_label(&stem[index + 1..close]) {
-                    let mut out = String::with_capacity(stem.len());
-                    out.push_str(&stem[..index]);
-                    let _ = write!(out, "[{canonical}]");
-                    out.push_str(&stem[close + 1..]);
-                    return Some(out);
-                }
-                index = close + 1;
-                continue;
-            }
+        if bytes[index] != b'[' {
+            index += 1;
+            continue;
         }
-        index += 1;
+        let Some(rel) = stem[index + 1..].find(']') else {
+            index += 1;
+            continue;
+        };
+        let close = index + 1 + rel;
+        if crate::modules::media::probe::is_resolution_label(&stem[index + 1..close]) {
+            let mut out = String::with_capacity(stem.len());
+            out.push_str(&stem[..index]);
+            out.push('[');
+            out.push_str(canonical);
+            out.push(']');
+            out.push_str(&stem[close + 1..]);
+            return Some(out);
+        }
+        index = close + 1;
     }
     None
 }

@@ -128,21 +128,7 @@ impl MediaScanCache {
         cat: MediaCategory,
         show_title: &str,
     ) -> Vec<MediaSeason> {
-        let Ok(entries) = fs::read_dir(dir_path) else {
-            return Vec::new();
-        };
-
-        let mut subdirs = Vec::new();
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_dir() {
-                let name = entry.file_name().to_string_lossy().to_string();
-                if !name.starts_with('.') {
-                    subdirs.push((name, p));
-                }
-            }
-        }
-        subdirs.sort_by_key(|(name, _)| name.to_lowercase());
+        let subdirs = list_season_subdirs(dir_path);
         if subdirs.is_empty() {
             return Vec::new();
         }
@@ -153,7 +139,6 @@ impl MediaScanCache {
         } else {
             &mut self.remote_items
         };
-
         let cached_seasons_map: HashMap<String, CachedSeason> = cache_map
             .get(&item_key)
             .map(|it| {
@@ -164,42 +149,20 @@ impl MediaScanCache {
             })
             .unwrap_or_default();
 
-        let mut seasons = Vec::new();
-        let mut new_cached_seasons = Vec::new();
-
+        let mut seasons = Vec::with_capacity(subdirs.len());
+        let mut new_cached_seasons = Vec::with_capacity(subdirs.len());
         for (name, path) in subdirs {
-            let mtime = path_mtime_secs(&path);
-            let (files, size) = if let Some(cs) = cached_seasons_map.get(&name) {
-                if cs.mtime_secs == mtime && mtime > 0 {
-                    (cs.files.clone(), cs.size_bytes)
-                } else {
-                    let f = collect_dir_files(&path, "");
-                    let s: u64 = f.iter().map(|it| it.size_bytes).sum();
-                    (f, s)
-                }
-            } else {
-                let f = collect_dir_files(&path, "");
-                let s: u64 = f.iter().map(|it| it.size_bytes).sum();
-                (f, s)
-            };
-
-            new_cached_seasons.push(CachedSeason {
-                title: name.clone(),
-                mtime_secs: mtime,
-                size_bytes: size,
-                files: files.clone(),
-            });
-
-            let remote_path = format!("{remote_base}/{name}");
+            let cached_season = scan_or_reuse_season(&name, &path, cached_seasons_map.get(&name));
             seasons.push(MediaSeason {
-                title: name,
-                size_bytes: size,
-                local_path: if is_local { Some(path) } else { None },
-                remote_path,
+                title: name.clone(),
+                size_bytes: cached_season.size_bytes,
+                local_path: is_local.then_some(path),
+                remote_path: format!("{remote_base}/{name}"),
                 is_selected: false,
-                files,
+                files: cached_season.files.clone(),
                 sync_status: SyncStatus::default(),
             });
+            new_cached_seasons.push(cached_season);
         }
 
         let total_size = new_cached_seasons.iter().map(|s| s.size_bytes).sum();
@@ -214,8 +177,44 @@ impl MediaScanCache {
                 seasons: new_cached_seasons,
             },
         );
-
         seasons
+    }
+}
+
+fn list_season_subdirs(dir_path: &Path) -> Vec<(String, PathBuf)> {
+    let Ok(entries) = fs::read_dir(dir_path) else {
+        return Vec::new();
+    };
+    let mut subdirs: Vec<(String, PathBuf)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let p = entry.path();
+            if !p.is_dir() {
+                return None;
+            }
+            let name = entry.file_name().to_string_lossy().to_string();
+            (!name.starts_with('.')).then_some((name, p))
+        })
+        .collect();
+    subdirs.sort_by_key(|(name, _)| name.to_lowercase());
+    subdirs
+}
+
+fn scan_or_reuse_season(name: &str, path: &Path, cached: Option<&CachedSeason>) -> CachedSeason {
+    let mtime = path_mtime_secs(path);
+    let (files, size) = match cached {
+        Some(cs) if cs.mtime_secs == mtime && mtime > 0 => (cs.files.clone(), cs.size_bytes),
+        _ => {
+            let f = collect_dir_files(path, "");
+            let s: u64 = f.iter().map(|it| it.size_bytes).sum();
+            (f, s)
+        }
+    };
+    CachedSeason {
+        title: name.to_string(),
+        mtime_secs: mtime,
+        size_bytes: size,
+        files,
     }
 }
 

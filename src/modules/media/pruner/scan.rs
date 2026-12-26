@@ -75,13 +75,14 @@ pub fn tag_watched_status(candidates: &mut [PruneCandidate]) {
     else {
         return;
     };
-    for item in items {
-        if let Some(p) = item.get("Path").and_then(|p| p.as_str()) {
-            for c in candidates.iter_mut() {
-                if c.path.to_string_lossy().contains(p) {
-                    c.is_watched = true;
-                }
-            }
+    let played_paths: Vec<&str> = items
+        .iter()
+        .filter_map(|item| item.get("Path").and_then(|p| p.as_str()))
+        .collect();
+    for c in candidates.iter_mut() {
+        let path_str = c.path.to_string_lossy();
+        if played_paths.iter().any(|p| path_str.contains(p)) {
+            c.is_watched = true;
         }
     }
 }

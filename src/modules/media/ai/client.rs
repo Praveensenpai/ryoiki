@@ -41,11 +41,6 @@ pub fn send_ai_prompt(
     }
 }
 
-#[allow(dead_code)]
-pub fn send_gemini_prompt(client: &Client, api_key: &str, prompt: &str) -> Result<String> {
-    send_ai_prompt(client, Some(api_key), prompt)
-}
-
 fn send_gemini_prompt_inner(client: &Client, api_key: &str, prompt: &str) -> Result<String> {
     let configured_model = crate::modules::media::config::get_gemini_model();
     let candidates = [
@@ -55,31 +50,42 @@ fn send_gemini_prompt_inner(client: &Client, api_key: &str, prompt: &str) -> Res
     ];
 
     let mut last_err = String::from("No response received");
-
     for model in candidates {
-        for (attempt, &delay_secs) in [0].iter().chain(RETRY_DELAYS.iter()).enumerate() {
-            if attempt > 0 {
-                eprintln!(
-                    "  ⚠️ Gemini API request failed ({model}, attempt {attempt}/{}), retrying in {delay_secs}s...",
-                    RETRY_DELAYS.len()
-                );
-                sleep(Duration::from_secs(delay_secs));
-            }
-
-            match send_gemini_request(client, model, api_key, prompt) {
-                Ok(json_text) => return Ok(clean_json_text(&json_text)),
-                Err((status, e)) => {
-                    last_err = format!("{model}: {e}");
-                    if status.is_client_error() && status != reqwest::StatusCode::TOO_MANY_REQUESTS
-                    {
-                        break;
-                    }
-                }
-            }
+        match try_gemini_model(client, model, api_key, prompt) {
+            Ok(text) => return Ok(text),
+            Err(err) => last_err = err,
         }
     }
 
     bail!("Gemini API failed: {last_err}")
+}
+
+fn try_gemini_model(
+    client: &Client,
+    model: &str,
+    api_key: &str,
+    prompt: &str,
+) -> std::result::Result<String, String> {
+    let mut last_err = String::from("No response received");
+    for (attempt, &delay_secs) in [0].iter().chain(RETRY_DELAYS.iter()).enumerate() {
+        if attempt > 0 {
+            eprintln!(
+                "  ⚠️ Gemini API request failed ({model}, attempt {attempt}/{}), retrying in {delay_secs}s...",
+                RETRY_DELAYS.len()
+            );
+            sleep(Duration::from_secs(delay_secs));
+        }
+
+        let (status, err) = match send_gemini_request(client, model, api_key, prompt) {
+            Ok(json_text) => return Ok(clean_json_text(&json_text)),
+            Err(pair) => pair,
+        };
+        last_err = format!("{model}: {err}");
+        if status.is_client_error() && status != reqwest::StatusCode::TOO_MANY_REQUESTS {
+            break;
+        }
+    }
+    Err(last_err)
 }
 
 #[derive(Debug, Deserialize)]

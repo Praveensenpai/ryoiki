@@ -195,9 +195,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/bot/router/commands.rs
 - **Imports**: use anyhow :: Result , use reqwest :: blocking :: Client , use super :: super :: actions :: { handle_auto_poweron , handle_charge_limit , handle_self_update } , use super :: super :: client :: { reply , reply_with_keyboard } , use super :: super :: keyboards :: { action_done_keyboard , help_keyboard } , use super :: super :: maintenance :: { handle_bot_audio , handle_bot_check , handle_bot_library , handle_bot_organize , handle_bot_prune , handle_bot_sync , handle_bot_zombie , } , use super :: super :: services :: { get_docker_containers , get_docker_logs , get_managed_services , restart_docker_container , restart_managed_service , } , use super :: super :: system :: collect_system_metrics , use super :: super :: torrents :: { handle_seedr_cmd , pause_all , render_torrent_report , resume_all } , use super :: super :: ui :: { render_docker_view , render_poweroff_confirm , render_reboot_confirm , render_services_view , render_storage_view , render_system_view , render_unified_status , } , use crate :: notify :: client :: escape_html , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style 
 
-### `src/bot/router.rs` (Role: general, Lines: 399)
+### `src/bot/router.rs` (Role: general, Lines: 395)
 - **Responsibility**: Core general logic in src/bot/router.rs
-- **Imports**: use reqwest :: blocking :: Client , use super :: access :: { self , AccessAction , AccessControl } , use super :: callbacks :: handle_callback_query , use super :: client :: { download_telegram_file , reply } , use super :: gate :: handle_untrusted_message , use super :: torrents :: { handle_magnet , handle_torrent_file , MagnetOutcome } , use super :: types :: { CallbackQuery , Message } , use crate :: notify :: client :: escape_html , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style , use commands :: dispatch_command 
+- **Imports**: use reqwest :: blocking :: Client , use super :: access :: { self , AccessAction , AccessControl } , use super :: callbacks :: handle_callback_query , use super :: client :: { answer_callback , download_telegram_file , edit_message , reply , reply_with_keyboard_id , send_typing , } , use super :: gate :: handle_untrusted_message , use super :: torrents :: { handle_magnet , handle_torrent_file , MagnetOutcome } , use super :: types :: { CallbackQuery , Message } , use crate :: notify :: client :: escape_html , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style , use commands :: dispatch_command 
 - **Public Functions & Signatures**:
   ```rust
   fn route_message (client : & Client , config : & TelegramConfig , prompts : & crate :: bot :: prompts :: Prompts , access : & AccessControl , msg : Message ,)
@@ -224,9 +224,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn restart_managed_service (name : & str) -> Result < String >
   ```
 
-### `src/bot/smoke_tests.rs` (Role: general, Lines: 378)
+### `src/bot/smoke_tests.rs` (Role: general, Lines: 383)
 - **Responsibility**: Core general logic in src/bot/smoke_tests.rs
-- **Imports**: use super :: actions :: handle_charge_limit , use super :: maintenance :: { handle_bot_audio , handle_bot_check } , use super :: router :: extract_command , use super :: services :: { get_docker_containers , get_docker_logs , get_managed_services , resolve_managed_unit , } , use super :: system :: collect_system_metrics , use super :: torrents :: { handle_seedr_cmd , render_torrent_report , seedr_magnet_target } , use super :: ui :: { render_docker_view , render_maintenance_view , render_poweroff_confirm , render_reboot_confirm , render_services_view , render_storage_view , render_system_view , } , use crate :: notify :: config :: TelegramConfig 
+- **Imports**: use super :: actions :: handle_charge_limit , use super :: maintenance :: { handle_bot_audio , handle_bot_check } , use super :: router :: extract_command , use super :: services :: { get_docker_containers , get_docker_logs , get_managed_services , resolve_managed_unit , } , use super :: system :: collect_system_metrics , use super :: torrents :: { handle_seedr_cmd , render_torrent_report , seedr_magnet_target } , use super :: ui :: { render_docker_view , render_maintenance_view , render_poweroff_confirm , render_reboot_confirm , render_services_view , render_storage_view , render_system_view , } , use crate :: modules :: torrent :: { api , queue , report , seedr , seedr_retry , seedr_tasks } , use crate :: notify :: config :: TelegramConfig 
 
 ### `src/bot/system.rs` (Role: general, Lines: 265)
 - **Responsibility**: Core general logic in src/bot/system.rs
@@ -245,7 +245,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn get_disk_info (path : & str) -> Option < (u64 , u64 , u64) >
   ```
 
-### `src/bot/torrents/seedr_cmd.rs` (Role: general, Lines: 97)
+### `src/bot/torrents/seedr_cmd.rs` (Role: general, Lines: 114)
 - **Responsibility**: Core general logic in src/bot/torrents/seedr_cmd.rs
 - **Imports**: use anyhow :: Result , use reqwest :: blocking :: Client , use crate :: modules :: torrent :: api , use crate :: modules :: torrent :: scheduler :: { self , SubmitOutcome } , use crate :: modules :: torrent :: seedr , use crate :: notify :: config :: TelegramConfig , use crate :: notify :: style , use super :: { check_and_restore , duplicate_message , event_view , seedr_magnet_target , started_message , } 
 - **Public Functions & Signatures**:
@@ -400,7 +400,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn deploy_dotfiles (home : & str) -> Result < () >
   ```
 
-### `src/main.rs` (Role: general, Lines: 389)
+### `src/main.rs` (Role: general, Lines: 395)
 - **Responsibility**: Core general logic in src/main.rs
 - **Imports**: use anyhow :: Result , use clap :: { Parser , Subcommand } , use colored :: Colorize , use modules :: { execute_module , get_available_modules } , use runner :: Runner , use std :: io :: IsTerminal 
 
@@ -532,14 +532,13 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn apply_probe_fallback (info : & mut MediaInfo , probe : Option < & MediaProbe >)
   ```
 
-### `src/modules/media/ai/client.rs` (Role: cli, Lines: 181)
+### `src/modules/media/ai/client.rs` (Role: cli, Lines: 187)
 - **Responsibility**: Core cli logic in src/modules/media/ai/client.rs
 - **Imports**: use anyhow :: { bail , Context , Result } , use reqwest :: blocking :: Client , use serde :: Deserialize , use serde_json :: json , use std :: thread :: sleep , use std :: time :: Duration 
 - **Public Functions & Signatures**:
   ```rust
   fn clean_json_text (text : & str) -> String
   fn send_ai_prompt (client : & Client , gemini_api_key : Option < & str > , prompt : & str ,) -> Result < String >
-  fn send_gemini_prompt (client : & Client , api_key : & str , prompt : & str) -> Result < String >
   ```
 
 ### `src/modules/media/ai/prompt.rs` (Role: general, Lines: 211)
@@ -552,9 +551,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn format_probe_context (probe : Option < & MediaProbe >) -> String
   ```
 
-### `src/modules/media/ai/schema.rs` (Role: general, Lines: 395)
+### `src/modules/media/ai/schema.rs` (Role: general, Lines: 398)
 - **Responsibility**: Core general logic in src/modules/media/ai/schema.rs
-- **Imports**: use anyhow :: { Context , Result } , use serde :: Deserialize , use std :: fmt :: Write as _ , use std :: path :: Path , use super :: super :: { ClassificationEngine , MediaInfo , MediaType } 
+- **Imports**: use anyhow :: { Context , Result } , use serde :: Deserialize , use std :: path :: Path , use super :: super :: { ClassificationEngine , MediaInfo , MediaType } 
 - **Types & Enums**:
   ```rust
   pub struct AiOutputSchema
@@ -569,9 +568,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn ensure_resolution_in_clean_name (name : & str , resolution : & str) -> String
   ```
 
-### `src/modules/media/ai.rs` (Role: general, Lines: 30)
+### `src/modules/media/ai.rs` (Role: general, Lines: 29)
 - **Responsibility**: Core general logic in src/modules/media/ai.rs
-- **Imports**: pub use batch :: classify_media_batch , # [allow (unused_imports)] pub use client :: { clean_json_text , send_ai_prompt , send_gemini_prompt } , pub use schema :: { ensure_language_in_clean_name , ensure_resolution_in_clean_name } , use anyhow :: Result , use reqwest :: blocking :: Client , use super :: probe :: MediaProbe , use super :: MediaInfo , use prompt :: build_single_prompt , use schema :: parse_ai_json 
+- **Imports**: pub use batch :: classify_media_batch , pub use client :: send_ai_prompt , pub use schema :: { ensure_language_in_clean_name , ensure_resolution_in_clean_name } , use anyhow :: Result , use reqwest :: blocking :: Client , use super :: probe :: MediaProbe , use super :: MediaInfo , use prompt :: build_single_prompt , use schema :: parse_ai_json 
 - **Public Functions & Signatures**:
   ```rust
   fn classify_media_ai (client : & Client , api_key : Option < & str > , raw_name : & str , probe : Option < & MediaProbe > ,) -> Result < MediaInfo >
@@ -617,7 +616,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn find_pending (id : & str) -> Option < PendingDecision >
   ```
 
-### `src/modules/media/audio/assign/interactive.rs` (Role: general, Lines: 157)
+### `src/modules/media/audio/assign/interactive.rs` (Role: general, Lines: 178)
 - **Responsibility**: Core general logic in src/modules/media/audio/assign/interactive.rs
 - **Imports**: use super :: multi :: { collect_language_options , collect_multi_files , collect_siblings } , use super :: { apply_language , decisions , fs , get_jellyfin_media_dir , is_video_file , language_tag_of , update_decision_store , Colorize , Path , PathBuf , Result , } 
 - **Public Functions & Signatures**:
@@ -644,7 +643,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn strip_or_assign_multi (entry : & MultiEntry , language : & str) -> Result < StripMultiReport >
   ```
 
-### `src/modules/media/audio/assign.rs` (Role: general, Lines: 235)
+### `src/modules/media/audio/assign.rs` (Role: general, Lines: 248)
 - **Responsibility**: Core general logic in src/modules/media/audio/assign.rs
 - **Imports**: use anyhow :: { Context , Result } , use colored :: Colorize , use std :: fs , use std :: path :: { Path , PathBuf } , use super :: decisions , use super :: remux :: apply_language , use crate :: modules :: media :: audio :: decisions :: DecisionRecord , use crate :: modules :: media :: organizer :: pathing :: { get_jellyfin_media_dir , is_video_file } , use crate :: modules :: media :: probe , pub use interactive :: interactive_assign , pub use multi :: { collect_language_options , find_multi_entry , list_multi_entries , resolve_original_hint , strip_or_assign_multi , MultiEntry , } 
 - **Public Functions & Signatures**:
@@ -653,15 +652,15 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn language_tag_of (name : & str) -> Option < String >
   ```
 
-### `src/modules/media/audio/cleanup.rs` (Role: general, Lines: 109)
+### `src/modules/media/audio/cleanup.rs` (Role: general, Lines: 120)
 - **Responsibility**: Core general logic in src/modules/media/audio/cleanup.rs
-- **Imports**: use colored :: Colorize , use std :: fs , use super :: decisions , use super :: decisions :: DecisionRecord 
+- **Imports**: use colored :: Colorize , use std :: fs , use super :: decisions :: { self , DecisionRecord , DecisionStore , PendingDecision } 
 - **Public Functions & Signatures**:
   ```rust
   fn cleanup_stale_multis () -> usize
   ```
 
-### `src/modules/media/audio/cli.rs` (Role: cli, Lines: 220)
+### `src/modules/media/audio/cli.rs` (Role: cli, Lines: 236)
 - **Responsibility**: Core cli logic in src/modules/media/audio/cli.rs
 - **Imports**: use anyhow :: { Context , Result } , use clap :: Subcommand , use colored :: Colorize , use std :: process :: Command , use super :: { find_dubstrip_bin , strip_queue } 
 - **Types & Enums**:
@@ -811,7 +810,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/modules/media/heuristic/tests.rs
 - **Imports**: use super :: * 
 
-### `src/modules/media/heuristic.rs` (Role: general, Lines: 374)
+### `src/modules/media/heuristic.rs` (Role: general, Lines: 369)
 - **Responsibility**: Core general logic in src/modules/media/heuristic.rs
 - **Imports**: use super :: { ClassificationEngine , MediaInfo , MediaType } , use std :: path :: Path 
 - **Public Functions & Signatures**:
@@ -819,7 +818,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn classify_media_heuristic (raw_name : & str) -> MediaInfo
   ```
 
-### `src/modules/media/interactive/events.rs` (Role: general, Lines: 389)
+### `src/modules/media/interactive/events.rs` (Role: general, Lines: 342)
 - **Responsibility**: Core general logic in src/modules/media/interactive/events.rs
 - **Imports**: use crossterm :: event :: KeyCode , use super :: ui :: files_view :: handle_files_key , use super :: ui :: trash_view :: handle_trash_key , use super :: { trash , AppState , MediaItem , TransferDirection , ViewMode } , use crate :: modules :: media :: disk 
 - **Public Functions & Signatures**:
@@ -827,9 +826,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn handle_key (code : KeyCode , state : & mut AppState) -> Option < bool >
   ```
 
-### `src/modules/media/interactive/selection.rs` (Role: general, Lines: 323)
+### `src/modules/media/interactive/selection.rs` (Role: general, Lines: 335)
 - **Responsibility**: Core general logic in src/modules/media/interactive/selection.rs
-- **Imports**: use super :: { AppState , MediaFile , MediaItem , TransferDirection } , use crate :: modules :: media :: disk , use std :: path :: PathBuf 
+- **Imports**: use super :: { AppState , MediaFile , MediaItem , TransferDirection } , use crate :: modules :: media :: disk , use crate :: modules :: media :: transfer :: MediaSeason , use std :: path :: PathBuf 
 - **Public Functions & Signatures**:
   ```rust
   fn toggle_main_item (state : & mut AppState , real_idx : usize)
@@ -855,13 +854,13 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn handle_modal_key (code : KeyCode , state : & mut AppState) -> Option < bool >
   ```
 
-### `src/modules/media/interactive/ui/files_view.rs` (Role: tui, Lines: 359)
+### `src/modules/media/interactive/ui/files_view.rs` (Role: tui, Lines: 339)
 - **Responsibility**: Core tui logic in src/modules/media/interactive/ui/files_view.rs
-- **Imports**: use crossterm :: event :: KeyCode , use ratatui :: { layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , BorderType , Borders , Paragraph } , Frame , } , use super :: truncate_str , use crate :: modules :: media :: disk , use crate :: modules :: media :: interactive :: { AppState , ViewMode } , use crate :: modules :: media :: transfer :: { MediaFile , TransferDirection } 
+- **Imports**: use crossterm :: event :: KeyCode , use ratatui :: { layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , BorderType , Borders , Paragraph } , Frame , } , use super :: truncate_str , use crate :: modules :: media :: disk , use crate :: modules :: media :: interactive :: { selection , trash , AppState , ViewMode } , use crate :: modules :: media :: transfer :: { MediaFile , SyncStatus , TransferDirection } 
 - **Public Functions & Signatures**:
   ```rust
   fn render_files_ui (f : & mut Frame , state : & AppState , item_idx : usize , season_idx : Option < usize > , cursor : usize ,)
-  fn handle_files_key (code : KeyCode , state : & mut AppState , item_idx : usize , season_idx : Option < usize > , mut cursor : usize ,) -> Option < bool >
+  fn handle_files_key (code : KeyCode , state : & mut AppState , item_idx : usize , season_idx : Option < usize > , cursor : usize ,) -> Option < bool >
   ```
 
 ### `src/modules/media/interactive/ui/footer.rs` (Role: tui, Lines: 30)
@@ -872,7 +871,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn render_footer (f : & mut Frame , area : Rect , shortcuts : & [(& str , & str)])
   ```
 
-### `src/modules/media/interactive/ui/main_view.rs` (Role: tui, Lines: 385)
+### `src/modules/media/interactive/ui/main_view.rs` (Role: tui, Lines: 383)
 - **Responsibility**: Core tui logic in src/modules/media/interactive/ui/main_view.rs
 - **Imports**: use ratatui :: { layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , BorderType , Borders , Paragraph } , Frame , } , use super :: truncate_str , use crate :: modules :: media :: disk , use crate :: modules :: media :: interactive :: AppState , use crate :: modules :: media :: transfer :: { MediaCategory , MediaItem , TransferDirection } 
 - **Public Functions & Signatures**:
@@ -887,7 +886,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn marquee_slice (text : & str , width : usize , tick : usize) -> String
   ```
 
-### `src/modules/media/interactive/ui/sub_view.rs` (Role: tui, Lines: 319)
+### `src/modules/media/interactive/ui/sub_view.rs` (Role: tui, Lines: 311)
 - **Responsibility**: Core tui logic in src/modules/media/interactive/ui/sub_view.rs
 - **Imports**: use ratatui :: { layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , BorderType , Borders , Paragraph } , Frame , } , use super :: truncate_str , use crate :: modules :: media :: disk , use crate :: modules :: media :: interactive :: AppState , use crate :: modules :: media :: transfer :: { MediaItem , MediaSeason , TransferDirection } 
 - **Public Functions & Signatures**:
@@ -899,7 +898,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core tui logic in src/modules/media/interactive/ui/trash_view/tests.rs
 - **Imports**: use super :: { build_trash_header_line , build_trash_line , trash_title_width } , use crate :: modules :: media :: trash :: entry :: { now_secs , TrashOrigin } , use crate :: modules :: media :: trash :: { TrashEntry , TrashKind } , use ratatui :: text :: Line , use std :: path :: PathBuf 
 
-### `src/modules/media/interactive/ui/trash_view.rs` (Role: tui, Lines: 344)
+### `src/modules/media/interactive/ui/trash_view.rs` (Role: tui, Lines: 348)
 - **Responsibility**: Core tui logic in src/modules/media/interactive/ui/trash_view.rs
 - **Imports**: use crossterm :: event :: KeyCode , use ratatui :: { layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , BorderType , Borders , Clear , Paragraph } , Frame , } , use super :: marquee :: marquee_slice , use super :: truncate_str , use crate :: modules :: media :: disk , use crate :: modules :: media :: interactive :: { trash , AppState , ConfirmState } , use crate :: modules :: media :: trash :: TrashEntry 
 - **Public Functions & Signatures**:
@@ -983,7 +982,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn handle_key (code : KeyCode , state : & mut AppState) -> Option < bool >
   ```
 
-### `src/modules/media/multi_clean/execute.rs` (Role: general, Lines: 280)
+### `src/modules/media/multi_clean/execute.rs` (Role: general, Lines: 304)
 - **Responsibility**: Core general logic in src/modules/media/multi_clean/execute.rs
 - **Imports**: use anyhow :: Result , use colored :: Colorize , use std :: collections :: HashSet , use std :: fs , use std :: io :: Write , use std :: path :: Path , use std :: process :: Command , use super :: model :: { MultiFile , Origin } , use crate :: modules :: media :: audio :: decisions , use crate :: modules :: media :: disk :: format_bytes , use crate :: modules :: media :: trash :: { trash_local , trash_remote , TrashKind } 
 - **Types & Enums**:
@@ -1027,7 +1026,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn summarize_group (group : & MultiGroup , files : & [MultiFile] , scope : MultiScope , filter : StatusFilter ,) -> GroupSummary
   ```
 
-### `src/modules/media/multi_clean/scan/tests.rs` (Role: general, Lines: 111)
+### `src/modules/media/multi_clean/scan/tests.rs` (Role: general, Lines: 119)
 - **Responsibility**: Core general logic in src/modules/media/multi_clean/scan/tests.rs
 - **Imports**: use super :: * 
 
@@ -1043,7 +1042,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn scan_all (home : & Path , include_local : bool , include_drive : bool) -> ScanOutput
   ```
 
-### `src/modules/media/multi_clean/ui/modal.rs` (Role: tui, Lines: 114)
+### `src/modules/media/multi_clean/ui/modal.rs` (Role: tui, Lines: 109)
 - **Responsibility**: Core tui logic in src/modules/media/multi_clean/ui/modal.rs
 - **Imports**: use ratatui :: { layout :: Rect , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Clear , Paragraph , Wrap } , Frame , } , use super :: super :: model :: { MultiFile , OrigStatus } , use super :: super :: AppState , use crate :: modules :: media :: disk :: format_bytes , use crate :: modules :: media :: interactive :: ui :: truncate_str 
 - **Public Functions & Signatures**:
@@ -1051,7 +1050,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn render_confirm_modal (f : & mut Frame , state : & AppState)
   ```
 
-### `src/modules/media/multi_clean/ui.rs` (Role: tui, Lines: 337)
+### `src/modules/media/multi_clean/ui.rs` (Role: tui, Lines: 336)
 - **Responsibility**: Core tui logic in src/modules/media/multi_clean/ui.rs
 - **Imports**: use ratatui :: { layout :: { Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , List , ListItem , Paragraph } , Frame , } , use std :: fmt :: Write as _ , use modal :: render_confirm_modal , use super :: model :: { summarize_group , MultiFile , OrigStatus , Origin } , use super :: { AppState , ViewMode } , use crate :: modules :: media :: disk :: format_bytes , use crate :: modules :: media :: interactive :: ui :: { render_scrollbar , truncate_str } 
 - **Public Functions & Signatures**:
@@ -1059,7 +1058,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn render_ui (f : & mut Frame , state : & AppState)
   ```
 
-### `src/modules/media/multi_clean.rs` (Role: general, Lines: 330)
+### `src/modules/media/multi_clean.rs` (Role: general, Lines: 340)
 - **Responsibility**: Core general logic in src/modules/media/multi_clean.rs
 - **Imports**: use anyhow :: Result , use clap :: Args , use colored :: Colorize , use crossterm :: { event :: { self , Event , KeyEventKind } , execute , terminal :: { disable_raw_mode , enable_raw_mode , EnterAlternateScreen , LeaveAlternateScreen } , } , use ratatui :: { backend :: CrosstermBackend , Terminal } , use std :: io :: { self , IsTerminal } , use std :: path :: PathBuf , use model :: { summarize_group , MultiFile , MultiGroup , MultiScope , OrigStatus , Origin , StatusFilter } 
 - **Types & Enums**:
@@ -1127,7 +1126,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn is_skippable_extra_name (path : & Path) -> bool
   ```
 
-### `src/modules/media/organizer/pathing.rs` (Role: general, Lines: 377)
+### `src/modules/media/organizer/pathing.rs` (Role: general, Lines: 372)
 - **Responsibility**: Core general logic in src/modules/media/organizer/pathing.rs
 - **Imports**: use anyhow :: { Context , Result } , use std :: fs , use std :: path :: { Path , PathBuf } , use crate :: modules :: media :: { MediaInfo , MediaType } 
 - **Public Functions & Signatures**:
@@ -1161,7 +1160,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/modules/media/organizer/tests.rs
 - **Imports**: use super :: * , use crate :: modules :: media :: ClassificationEngine 
 
-### `src/modules/media/organizer.rs` (Role: general, Lines: 331)
+### `src/modules/media/organizer.rs` (Role: general, Lines: 350)
 - **Responsibility**: Core general logic in src/modules/media/organizer.rs
 - **Imports**: pub use cleanup :: { cleanup_torrent_source , resolve_torrent_source } , pub use cli :: { run_organize_cli , setup } , use grouping :: group_videos_by_series , # [cfg (test)] pub use grouping :: is_structural_dir , use junk :: is_skippable_extra , pub use pathing :: { calculate_dest_dir , is_video_file , perform_move , resolve_unique_dest_path } , use specials :: assign_unique_special_numbers , use anyhow :: { Context , Result } , use colored :: Colorize , use reqwest :: blocking :: Client , use std :: fs , use std :: path :: { Path , PathBuf } , use super :: ai :: { classify_media_ai , classify_media_batch } , use super :: heuristic :: classify_media_heuristic , use super :: probe :: MediaProbe , use super :: { MediaType , OrganizeResult } , use crate :: modules :: torrent :: api :: TorrentInfo , use std :: collections :: HashMap 
 - **Public Functions & Signatures**:
@@ -1204,7 +1203,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn is_timer_active () -> bool
   ```
 
-### `src/modules/media/pruner/execute.rs` (Role: general, Lines: 186)
+### `src/modules/media/pruner/execute.rs` (Role: general, Lines: 193)
 - **Responsibility**: Core general logic in src/modules/media/pruner/execute.rs
 - **Imports**: use colored :: Colorize , use std :: fs , use std :: path :: { Path , PathBuf } , use std :: process :: Command , use super :: { remap_category , PruneCandidate , PruneOptions , COLD_ARCHIVE_DEST } , use crate :: modules :: media :: disk , use crate :: notify :: client :: format_card , use crate :: notify :: TelegramConfig 
 - **Public Functions & Signatures**:
@@ -1215,7 +1214,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn extract_error_detail (stderr : & [u8]) -> (String , String)
   ```
 
-### `src/modules/media/pruner/scan.rs` (Role: general, Lines: 87)
+### `src/modules/media/pruner/scan.rs` (Role: general, Lines: 88)
 - **Responsibility**: Core general logic in src/modules/media/pruner/scan.rs
 - **Imports**: use anyhow :: Result , use std :: fs , use std :: path :: Path , use std :: time :: { Duration , SystemTime } , use super :: PruneCandidate 
 - **Public Functions & Signatures**:
@@ -1259,7 +1258,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn run_media_sync () -> Result < () >
   ```
 
-### `src/modules/media/transfer/cache.rs` (Role: general, Lines: 318)
+### `src/modules/media/transfer/cache.rs` (Role: general, Lines: 317)
 - **Responsibility**: Core general logic in src/modules/media/transfer/cache.rs
 - **Imports**: use anyhow :: Result , use serde :: { Deserialize , Serialize } , use std :: collections :: HashMap , use std :: fs , use std :: path :: { Path , PathBuf } , use std :: time :: UNIX_EPOCH , use super :: scan :: collect_dir_files , use super :: { MediaCategory , MediaFile , MediaSeason , SyncStatus } 
 - **Types & Enums**:
@@ -1283,7 +1282,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/modules/media/transfer/cloud/rclone.rs
 - **Imports**: use std :: collections :: BTreeMap , use std :: process :: Command , use serde :: Deserialize , use super :: super :: { MediaCategory , MediaFile , MediaItem , MediaSeason , SyncStatus } 
 
-### `src/modules/media/transfer/cloud.rs` (Role: general, Lines: 226)
+### `src/modules/media/transfer/cloud.rs` (Role: general, Lines: 230)
 - **Responsibility**: Core general logic in src/modules/media/transfer/cloud.rs
 - **Imports**: use std :: collections :: HashSet , use std :: fs , use std :: path :: Path , use std :: process :: Command , use super :: cache :: MediaScanCache , use super :: { MediaCategory , MediaItem , SyncStatus } , use crate :: modules :: rclone :: describe_error 
 - **Types & Enums**:
@@ -1398,7 +1397,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn local_trash_root (home : & Path) -> PathBuf
   ```
 
-### `src/modules/media/trash/ops.rs` (Role: general, Lines: 345)
+### `src/modules/media/trash/ops.rs` (Role: general, Lines: 355)
 - **Responsibility**: Core general logic in src/modules/media/trash/ops.rs
 - **Imports**: use anyhow :: { bail , Context , Result } , use std :: fs , use std :: path :: { Path , PathBuf } , use std :: process :: Command , use super :: entry :: { load_entries , local_trash_root , now_secs , push_entry , remove_entry , save_entries , TrashEntry , TrashKind , TrashOrigin , } 
 - **Public Functions & Signatures**:
@@ -1416,7 +1415,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/modules/media/trash.rs
 - **Imports**: pub use entry :: { TrashEntry , TrashKind } , pub use ops :: { list_all , purge_entry , purge_expired , restore_entry , trash_local , trash_remote } 
 
-### `src/modules/media.rs` (Role: general, Lines: 241)
+### `src/modules/media.rs` (Role: general, Lines: 246)
 - **Responsibility**: Core general logic in src/modules/media.rs
 - **Imports**: use colored :: Colorize , use serde :: { Deserialize , Serialize } , use std :: io :: IsTerminal , use std :: path :: { Path , PathBuf } 
 - **Types & Enums**:
@@ -1477,7 +1476,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn stop_mount () -> Result < () >
   ```
 
-### `src/modules/rclone.rs` (Role: general, Lines: 195)
+### `src/modules/rclone.rs` (Role: general, Lines: 175)
 - **Responsibility**: Core general logic in src/modules/rclone.rs
 - **Imports**: use crate :: runner :: Runner , use anyhow :: { Context , Result } , use clap :: Subcommand , use colored :: Colorize , use std :: fs , use std :: path :: { Path , PathBuf } , pub use oauth :: { describe_error , is_remote_configured , probe_remote } 
 - **Types & Enums**:
@@ -1556,7 +1555,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn get_torrent_size (hash : & str , base_url : & str) -> Option < u64 >
   ```
 
-### `src/modules/torrent/cli.rs` (Role: cli, Lines: 166)
+### `src/modules/torrent/cli.rs` (Role: cli, Lines: 179)
 - **Responsibility**: Core cli logic in src/modules/torrent/cli.rs
 - **Imports**: use crate :: modules :: torrent :: { api , dedup , queue , scheduler , seedr } , use crate :: notify :: TelegramConfig , use anyhow :: Result , use colored :: Colorize , use serde :: Serialize , use std :: time :: Duration 
 - **Types & Enums**:
@@ -1569,11 +1568,11 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn handle_seedr_cli (target : & str) -> Result < () >
   ```
 
-### `src/modules/torrent/dedup/tests.rs` (Role: general, Lines: 335)
+### `src/modules/torrent/dedup/tests.rs` (Role: general, Lines: 348)
 - **Responsibility**: Core general logic in src/modules/torrent/dedup/tests.rs
 - **Imports**: use super :: * , use std :: sync :: Mutex 
 
-### `src/modules/torrent/dedup.rs` (Role: general, Lines: 339)
+### `src/modules/torrent/dedup.rs` (Role: general, Lines: 337)
 - **Responsibility**: Core general logic in src/modules/torrent/dedup.rs
 - **Imports**: use anyhow :: { Context , Result } , use std :: fs , use std :: path :: { Path , PathBuf } 
 - **Types & Enums**:
@@ -1607,7 +1606,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn heal_record_paths (hash : & str , pairs : & [(PathBuf , PathBuf)]) -> Result < () >
   ```
 
-### `src/modules/torrent/notify.rs` (Role: general, Lines: 320)
+### `src/modules/torrent/notify.rs` (Role: general, Lines: 321)
 - **Responsibility**: Core general logic in src/modules/torrent/notify.rs
 - **Imports**: use anyhow :: { Context , Result } , use reqwest :: blocking :: Client , use std :: thread :: sleep , use std :: time :: Duration , use super :: api :: { self , TorrentInfo } , use super :: telegram :: TelegramConfig , use crate :: modules :: media :: OrganizeResult , use crate :: modules :: torrent :: cli :: MagnetResult , use crate :: modules :: torrent :: dedup , use crate :: notify :: client :: escape_html , use crate :: notify :: style 
 - **Public Functions & Signatures**:
@@ -1684,7 +1683,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/modules/torrent/scheduler/tests.rs
 - **Imports**: use super :: * 
 
-### `src/modules/torrent/scheduler.rs` (Role: general, Lines: 367)
+### `src/modules/torrent/scheduler.rs` (Role: general, Lines: 374)
 - **Responsibility**: Core general logic in src/modules/torrent/scheduler.rs
 - **Imports**: # [cfg (test)] pub (crate) use preempt :: demote_active_for_priority , pub (crate) use preempt :: { cancel_seedr_item , delete_seedr_cloud } , pub use preempt :: { preempt_and_start , PreemptOutcome } , use super :: api , use super :: queue :: { self , QueueEntry , QueuePolicy , QueueState } , use super :: seedr , use crate :: notify :: config :: TelegramConfig 
 - **Types & Enums**:
@@ -1705,7 +1704,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/modules/torrent/seedr/tests.rs
 - **Imports**: use super :: * 
 
-### `src/modules/torrent/seedr.rs` (Role: general, Lines: 388)
+### `src/modules/torrent/seedr.rs` (Role: general, Lines: 386)
 - **Responsibility**: Core general logic in src/modules/torrent/seedr.rs
 - **Imports**: use anyhow :: { Context , Result } , use reqwest :: blocking :: Client , use std :: path :: { Path , PathBuf } , use std :: process :: { Command , Stdio } , use std :: time :: Duration , use super :: api , use super :: telegram :: TelegramConfig , pub use super :: seedr_tasks :: { format_seedr_tasks_section , get_active_seedr_tasks } 
 - **Public Functions & Signatures**:
@@ -1767,7 +1766,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/modules/torrent/seedr_tasks/tests.rs
 - **Imports**: use super :: * 
 
-### `src/modules/torrent/seedr_tasks.rs` (Role: general, Lines: 349)
+### `src/modules/torrent/seedr_tasks.rs` (Role: general, Lines: 353)
 - **Responsibility**: Core general logic in src/modules/torrent/seedr_tasks.rs
 - **Imports**: use serde :: Deserialize , use std :: path :: { Path , PathBuf } , pub (crate) use index :: { base_key , normalize , LiveIndex } 
 - **Types & Enums**:
@@ -1782,7 +1781,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn format_seedr_tasks_section (tasks : & [SeedrTaskState]) -> String
   ```
 
-### `src/modules/torrent/telegram.rs` (Role: general, Lines: 146)
+### `src/modules/torrent/telegram.rs` (Role: general, Lines: 135)
 - **Responsibility**: Core general logic in src/modules/torrent/telegram.rs
 - **Imports**: use anyhow :: Result , use std :: fs , use std :: io :: { self , Write } , use std :: path :: Path , use std :: process :: Command , pub use crate :: notify :: TelegramConfig , use crate :: runner :: Runner 
 - **Public Functions & Signatures**:
@@ -1808,7 +1807,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn setup (runner : & mut Runner) -> Result < () >
   ```
 
-### `src/modules.rs` (Role: general, Lines: 373)
+### `src/modules.rs` (Role: general, Lines: 381)
 - **Responsibility**: Core general logic in src/modules.rs
 - **Imports**: use crate :: configs , use crate :: runner :: Runner , use anyhow :: Result , use colored :: Colorize , use std :: collections :: HashSet 
 - **Types & Enums**:
@@ -1837,7 +1836,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn format_card (category : & str , badge : & str , fields : & [(& str , & str)]) -> String
   ```
 
-### `src/notify/config.rs` (Role: general, Lines: 224)
+### `src/notify/config.rs` (Role: general, Lines: 228)
 - **Responsibility**: Core general logic in src/notify/config.rs
 - **Imports**: use anyhow :: Result , use serde :: { Deserialize , Serialize } , use std :: fs , use std :: path :: { Path , PathBuf } 
 - **Types & Enums**:
@@ -1900,7 +1899,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn should_power_off (pct : u8 , ac_online : bool , settings : & Settings , already_fired : bool ,) -> bool
   ```
 
-### `src/notify/server.rs` (Role: general, Lines: 387)
+### `src/notify/server.rs` (Role: general, Lines: 388)
 - **Responsibility**: Core general logic in src/notify/server.rs
 - **Imports**: use anyhow :: { Context , Result } , use serde :: Deserialize , use std :: io :: { BufRead , BufReader , Read , Write } , use std :: net :: { TcpListener , TcpStream } , use std :: sync :: Arc , use std :: time :: Duration , use super :: config :: TelegramConfig , use super :: system :: send_custom_notification 
 - **Public Functions & Signatures**:
@@ -1922,7 +1921,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn log_login (user : & str , ip : & str , service : & str , tty : & str , _outcome : LoginOutcome)
   ```
 
-### `src/notify/shutdown.rs` (Role: general, Lines: 78)
+### `src/notify/shutdown.rs` (Role: general, Lines: 68)
 - **Responsibility**: Core general logic in src/notify/shutdown.rs
 - **Imports**: use std :: process :: Command , use std :: time :: Duration , use anyhow :: Result , use super :: client :: { format_card , send_alert } , use super :: config :: TelegramConfig 
 - **Public Functions & Signatures**:
@@ -1946,7 +1945,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn service_dot (state : & str) -> & 'static str
   ```
 
-### `src/notify/system.rs` (Role: general, Lines: 356)
+### `src/notify/system.rs` (Role: general, Lines: 365)
 - **Responsibility**: Core general logic in src/notify/system.rs
 - **Imports**: use anyhow :: Result , use std :: fs , use std :: mem :: MaybeUninit , use std :: process :: Command , use std :: time :: Duration , use super :: client :: { escape_html , format_card , send_alert } , use super :: config :: TelegramConfig 
 - **Public Functions & Signatures**:
@@ -1965,7 +1964,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn send_audio_strip_notification (config : & TelegramConfig , args : & crate :: notify :: AudioStripArgs ,) -> Result < () >
   ```
 
-### `src/notify.rs` (Role: general, Lines: 187)
+### `src/notify.rs` (Role: general, Lines: 196)
 - **Responsibility**: Core general logic in src/notify.rs
 - **Imports**: use anyhow :: Result , use clap :: Subcommand , use colored :: Colorize , pub use config :: TelegramConfig 
 - **Types & Enums**:

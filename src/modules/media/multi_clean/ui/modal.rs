@@ -15,23 +15,35 @@ use crate::modules::media::interactive::ui::truncate_str;
 
 /// Draws the centered confirmation modal showing totals and missing-original warnings.
 pub fn render_confirm_modal(f: &mut Frame, state: &AppState) {
-    let selected: Vec<&MultiFile> = state.files.iter().filter(|f| f.selected).collect();
-    let (local_n, local_b, drive_n, drive_b) = state.selected_totals();
-    let missing: Vec<&MultiFile> = selected
+    let missing: Vec<&MultiFile> = state
+        .files
         .iter()
-        .copied()
-        .filter(|f| f.status == OrigStatus::Missing)
+        .filter(|f| f.selected && f.status == OrigStatus::Missing)
         .collect();
-
-    let mode_text = if state.permanent {
-        "PERMANENT DELETE (cannot undo)"
+    let lines = build_modal_lines(state, &missing);
+    let height = 13.max(u16::try_from(lines.len() + 2).unwrap_or(14));
+    let popup = centered_rect(72, height, f.area());
+    f.render_widget(Clear, popup);
+    let border_color = if missing.is_empty() {
+        Color::Cyan
     } else {
-        "Move to 7-day ryoiki trash (recoverable)"
-    };
-    let mode_color = if state.permanent {
         Color::Red
+    };
+    let widget = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
+        Block::default()
+            .title(" Confirm [Multi] Cleanup ")
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(border_color)),
+    );
+    f.render_widget(widget, popup);
+}
+
+fn build_modal_lines(state: &AppState, missing: &[&MultiFile]) -> Vec<Line<'static>> {
+    let (local_n, local_b, drive_n, drive_b) = state.selected_totals();
+    let (mode_text, mode_color) = if state.permanent {
+        ("PERMANENT DELETE (cannot undo)", Color::Red)
     } else {
-        Color::Green
+        ("Move to 7-day ryoiki trash (recoverable)", Color::Green)
     };
 
     let mut lines = vec![
@@ -51,30 +63,13 @@ pub fn render_confirm_modal(f: &mut Frame, state: &AppState) {
             format_bytes(drive_b)
         )),
     ];
-
-    append_missing_warning(&mut lines, &missing);
-
+    append_missing_warning(&mut lines, missing);
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
         " y/Enter confirm  ·  p toggle Trash/Permanent  ·  Esc cancel ",
         Style::default().fg(Color::Cyan),
     )));
-
-    let height = 13.max(u16::try_from(lines.len() + 2).unwrap_or(14));
-    let popup = centered_rect(72, height, f.area());
-    f.render_widget(Clear, popup);
-    let border_color = if missing.is_empty() {
-        Color::Cyan
-    } else {
-        Color::Red
-    };
-    let widget = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
-        Block::default()
-            .title(" Confirm [Multi] Cleanup ")
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(border_color)),
-    );
-    f.render_widget(widget, popup);
+    lines
 }
 
 fn append_missing_warning(lines: &mut Vec<Line<'static>>, missing: &[&MultiFile]) {

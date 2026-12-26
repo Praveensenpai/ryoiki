@@ -167,12 +167,8 @@ impl TelegramConfig {
 
     pub fn load() -> Result<Self> {
         for path in Self::candidate_paths() {
-            if path.exists() {
-                if let Ok(data) = fs::read_to_string(&path) {
-                    if let Ok(cfg) = serde_json::from_str::<Self>(&data) {
-                        return Ok(cfg);
-                    }
-                }
+            if let Some(cfg) = Self::try_load_file(&path) {
+                return Ok(cfg);
             }
         }
 
@@ -180,6 +176,14 @@ impl TelegramConfig {
             "Telegram config not found in candidate paths: {:?}",
             Self::candidate_paths()
         )
+    }
+
+    fn try_load_file(path: &Path) -> Option<Self> {
+        if !path.exists() {
+            return None;
+        }
+        let data = fs::read_to_string(path).ok()?;
+        serde_json::from_str::<Self>(&data).ok()
     }
 
     pub fn save(&self) -> Result<()> {

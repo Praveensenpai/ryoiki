@@ -8,17 +8,24 @@ use super::client::{escape_html, format_card, send_alert};
 use super::config::TelegramConfig;
 
 pub fn send_boot_notification(config: &TelegramConfig) -> Result<()> {
-    let mut last_err = None;
-    for attempt in 1..=5 {
+    send_with_retries(5, Duration::from_secs(4), || {
         let card = build_boot_card(config);
-        match send_alert(&config.bot_token, &config.chat_id, &card) {
-            Ok(()) => return Ok(()),
-            Err(err) => {
-                last_err = Some(err);
-                if attempt < 5 {
-                    std::thread::sleep(Duration::from_secs(4));
-                }
-            }
+        send_alert(&config.bot_token, &config.chat_id, &card)
+    })
+}
+
+pub(super) fn send_with_retries<F>(attempts: u32, delay: Duration, mut op: F) -> Result<()>
+where
+    F: FnMut() -> Result<()>,
+{
+    let mut last_err = None;
+    for attempt in 1..=attempts {
+        let Err(err) = op() else {
+            return Ok(());
+        };
+        last_err = Some(err);
+        if attempt < attempts {
+            std::thread::sleep(delay);
         }
     }
     last_err.map_or(Ok(()), Err)
@@ -157,20 +164,22 @@ pub fn get_hostname(config: &TelegramConfig) -> String {
 }
 
 pub fn get_public_ip() -> String {
+    fetch_public_ip().unwrap_or_else(|| "unavailable".to_string())
+}
+
+fn fetch_public_ip() -> Option<String> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(2))
-        .build();
-    if let Ok(c) = client {
-        if let Ok(resp) = c.get("https://api64.ipify.org").send() {
-            if let Ok(ip) = resp.text() {
-                let trimmed = ip.trim();
-                if !trimmed.is_empty() && trimmed.len() < 45 {
-                    return trimmed.to_string();
-                }
-            }
-        }
-    }
-    "unavailable".to_string()
+        .build()
+        .ok()?;
+    let ip = client
+        .get("https://api64.ipify.org")
+        .send()
+        .ok()?
+        .text()
+        .ok()?;
+    let trimmed = ip.trim();
+    (!trimmed.is_empty() && trimmed.len() < 45).then(|| trimmed.to_string())
 }
 
 pub fn get_tailscale_ip() -> String {
@@ -189,24 +198,24 @@ pub fn get_kernel() -> String {
 }
 
 pub fn get_uptime() -> String {
-    if let Ok(content) = fs::read_to_string("/proc/uptime") {
-        if let Some(sec_str) = content.split_whitespace().next() {
-            let int_part = sec_str.split('.').next().unwrap_or(sec_str);
-            if let Ok(s) = int_part.parse::<u64>() {
-                let days = s / 86400;
-                let hours = (s % 86400) / 3600;
-                let mins = (s % 3600) / 60;
-                if days > 0 {
-                    return format!("{days}d {hours}h {mins}m");
-                }
-                if hours > 0 {
-                    return format!("{hours}h {mins}m");
-                }
-                return format!("{mins}m {}s", s % 60);
-            }
-        }
+    parse_uptime().unwrap_or_else(|| "unknown".to_string())
+}
+
+fn parse_uptime() -> Option<String> {
+    let content = fs::read_to_string("/proc/uptime").ok()?;
+    let sec_str = content.split_whitespace().next()?;
+    let int_part = sec_str.split('.').next().unwrap_or(sec_str);
+    let s = int_part.parse::<u64>().ok()?;
+    let days = s / 86400;
+    let hours = (s % 86400) / 3600;
+    let mins = (s % 3600) / 60;
+    if days > 0 {
+        return Some(format!("{days}d {hours}h {mins}m"));
     }
-    "unknown".to_string()
+    if hours > 0 {
+        return Some(format!("{hours}h {mins}m"));
+    }
+    Some(format!("{mins}m {}s", s % 60))
 }
 
 pub fn get_memory_stats() -> Option<(u64, u64)> {

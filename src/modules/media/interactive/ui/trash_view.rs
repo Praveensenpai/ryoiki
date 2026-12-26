@@ -191,24 +191,25 @@ fn build_trash_line(
         Style::default().fg(Color::Magenta),
     );
 
-    let days = entry.days_left();
-    let expires = if days == 0 {
-        Span::styled(
-            "expired",
-            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-        )
-    } else {
-        Span::styled(
-            format!("{days}d left"),
-            Style::default().fg(if days <= 2 {
-                Color::LightRed
-            } else {
-                Color::Green
-            }),
-        )
-    };
+    let expires = build_expires_span(entry);
 
     Line::from(vec![pointer, kind, title, size, origin, expires])
+}
+
+fn build_expires_span(entry: &TrashEntry) -> Span<'static> {
+    let days = entry.days_left();
+    if days == 0 {
+        return Span::styled(
+            "expired",
+            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+        );
+    }
+    let color = if days <= 2 {
+        Color::LightRed
+    } else {
+        Color::Green
+    };
+    Span::styled(format!("{days}d left"), Style::default().fg(color))
 }
 
 fn render_trash_footer(f: &mut Frame, area: Rect) {
@@ -233,30 +234,6 @@ pub fn render_modal(f: &mut Frame, modal: &ConfirmState) {
 
     f.render_widget(Clear, rect);
 
-    let yes_label = format!("  [ {} ]  ", modal.yes_label);
-    let yes = if modal.yes_focused {
-        Span::styled(
-            yes_label.clone(),
-            Style::default()
-                .fg(Color::Black)
-                .bg(Color::Red)
-                .add_modifier(Modifier::BOLD),
-        )
-    } else {
-        Span::styled(yes_label, Style::default().fg(Color::DarkGray))
-    };
-    let no = if modal.yes_focused {
-        Span::styled("  [ No, keep it ]  ", Style::default().fg(Color::DarkGray))
-    } else {
-        Span::styled(
-            "  [ No, keep it ]  ",
-            Style::default()
-                .fg(Color::Black)
-                .bg(Color::Green)
-                .add_modifier(Modifier::BOLD),
-        )
-    };
-
     let lines = vec![
         Line::from(""),
         Line::from(vec![Span::styled(
@@ -270,7 +247,7 @@ pub fn render_modal(f: &mut Frame, modal: &ConfirmState) {
             Style::default().fg(Color::Gray),
         )]),
         Line::from(""),
-        Line::from(vec![no, Span::raw("   "), yes]),
+        build_modal_buttons(modal),
     ];
 
     let block = Block::default()
@@ -286,6 +263,33 @@ pub fn render_modal(f: &mut Frame, modal: &ConfirmState) {
             .block(block),
         rect,
     );
+}
+
+fn build_modal_buttons(modal: &ConfirmState) -> Line<'static> {
+    let yes_label = format!("  [ {} ]  ", modal.yes_label);
+    let dim = Style::default().fg(Color::DarkGray);
+    let (yes_style, no_style) = if modal.yes_focused {
+        (
+            Style::default()
+                .fg(Color::Black)
+                .bg(Color::Red)
+                .add_modifier(Modifier::BOLD),
+            dim,
+        )
+    } else {
+        (
+            dim,
+            Style::default()
+                .fg(Color::Black)
+                .bg(Color::Green)
+                .add_modifier(Modifier::BOLD),
+        )
+    };
+    Line::from(vec![
+        Span::styled("  [ No, keep it ]  ", no_style),
+        Span::raw("   "),
+        Span::styled(yes_label, yes_style),
+    ])
 }
 
 /// Handles navigation inside the Trash tab.

@@ -24,6 +24,14 @@ pub use multi::{
     strip_or_assign_multi, MultiEntry,
 };
 
+struct AssignPlan {
+    multi_path: PathBuf,
+    multi_name: String,
+    base_key: String,
+    target_path: PathBuf,
+    wrong_siblings: Vec<PathBuf>,
+}
+
 /// Entry point for `ryoiki audio assign`.
 pub fn handle_assign(
     path: &str,
@@ -32,6 +40,16 @@ pub fn handle_assign(
     keep_siblings: bool,
     dry_run: bool,
 ) -> Result<()> {
+    let plan = build_assign_plan(path, language)?;
+    print_assign_plan(&plan, language, keep_multi, keep_siblings);
+    if dry_run {
+        println!("  {} Dry run — no changes made.", "•".dimmed());
+        return Ok(());
+    }
+    execute_assign(&plan, language, keep_multi, keep_siblings)
+}
+
+fn build_assign_plan(path: &str, language: &str) -> Result<AssignPlan> {
     let given = PathBuf::from(path);
     let multi_path = find_multi_sidecar(&given)?;
     let multi_path = multi_path.canonicalize().unwrap_or(multi_path);
@@ -49,8 +67,6 @@ pub fn handle_assign(
     let target_name =
         crate::modules::media::ai::ensure_language_in_clean_name(&multi_name, language);
     let target_path = parent.join(&target_name);
-
-    // Wrong-language siblings sharing the same base title.
     let wrong_siblings: Vec<PathBuf> = multi::collect_siblings(parent, &base_key)
         .into_iter()
         .filter(|(lang, p)| {
@@ -59,12 +75,22 @@ pub fn handle_assign(
         .map(|(_, p)| p)
         .collect();
 
+    Ok(AssignPlan {
+        multi_path,
+        multi_name,
+        base_key,
+        target_path,
+        wrong_siblings,
+    })
+}
+
+fn print_assign_plan(plan: &AssignPlan, language: &str, keep_multi: bool, keep_siblings: bool) {
     println!("  {} Assigning language {}", "🗡️".cyan(), language.bold());
-    println!("    Source [Multi]: {}", multi_path.display());
-    println!("    Output:         {}", target_path.display());
-    if !keep_siblings && !wrong_siblings.is_empty() {
+    println!("    Source [Multi]: {}", plan.multi_path.display());
+    println!("    Output:         {}", plan.target_path.display());
+    if !keep_siblings && !plan.wrong_siblings.is_empty() {
         println!("    Remove wrong-language siblings:");
-        for w in &wrong_siblings {
+        for w in &plan.wrong_siblings {
             println!("      - {}", w.display());
         }
     }
@@ -73,47 +99,45 @@ pub fn handle_assign(
     } else {
         println!("    Delete [Multi] after remux: yes");
     }
+}
 
-    if dry_run {
-        println!("  {} Dry run — no changes made.", "•".dimmed());
-        return Ok(());
-    }
-
-    // Remove wrong-language siblings first.
+fn execute_assign(
+    plan: &AssignPlan,
+    language: &str,
+    keep_multi: bool,
+    keep_siblings: bool,
+) -> Result<()> {
     if !keep_siblings {
-        for w in &wrong_siblings {
+        for w in &plan.wrong_siblings {
             if fs::remove_file(w).is_ok() {
                 println!("  {} Removed {}", "✔".green(), w.display());
             }
         }
     }
 
-    // Overwrite any stale target.
-    if target_path.exists() && target_path != multi_path {
-        let _ = fs::remove_file(&target_path);
+    if plan.target_path.exists() && plan.target_path != plan.multi_path {
+        let _ = fs::remove_file(&plan.target_path);
     }
 
-    let applied = apply_language(&multi_path, language)
-        .with_context(|| format!("failed to remux {}", multi_path.display()))?;
+    let applied = apply_language(&plan.multi_path, language)
+        .with_context(|| format!("failed to remux {}", plan.multi_path.display()))?;
     println!("  {} Created {}", "✔".green().bold(), applied.display());
 
-    if !keep_multi && multi_path.exists() {
-        let _ = fs::remove_file(&multi_path);
+    if !keep_multi && plan.multi_path.exists() {
+        let _ = fs::remove_file(&plan.multi_path);
         println!(
             "  {} Deleted [Multi]: {}",
             "✔".green(),
-            multi_path.display()
+            plan.multi_path.display()
         );
     }
 
-    // Keep the decision store consistent.
     let stored_multi = if keep_multi {
-        Some(multi_path.as_path())
+        Some(plan.multi_path.as_path())
     } else {
         None
     };
-    update_decision_store(&base_key, language, &multi_name, stored_multi);
-
+    update_decision_store(&plan.base_key, language, &plan.multi_name, stored_multi);
     Ok(())
 }
 
@@ -123,54 +147,43 @@ fn find_multi_sidecar(given: &Path) -> Result<PathBuf> {
         if name.to_ascii_lowercase().contains("[multi]") {
             return Ok(given.to_path_buf());
         }
-        // Look for a sibling [Multi].
         let parent = given
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
         let key = decisions::decision_key(name);
-        let mut candidates: Vec<PathBuf> = Vec::new();
-        if let Ok(entries) = fs::read_dir(parent) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if !p.is_file() {
-                    continue;
-                }
-                let Some(n) = p.file_name().and_then(|s| s.to_str()) else {
-                    continue;
-                };
-                if !n.to_ascii_lowercase().contains("[multi]") {
-                    continue;
-                }
-                if decisions::decision_key(n) != key {
-                    continue;
-                }
-                candidates.push(p);
-            }
-        }
-        return pick_candidate(candidates, parent);
+        return pick_candidate(collect_matching_multis(parent, Some(&key)), parent);
     }
 
     if given.is_dir() {
-        let mut candidates: Vec<PathBuf> = Vec::new();
-        if let Ok(entries) = fs::read_dir(given) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if !p.is_file() {
-                    continue;
-                }
-                let Some(n) = p.file_name().and_then(|s| s.to_str()) else {
-                    continue;
-                };
-                if n.to_ascii_lowercase().contains("[multi]") {
-                    candidates.push(p);
-                }
-            }
-        }
-        return pick_candidate(candidates, given);
+        return pick_candidate(collect_matching_multis(given, None), given);
     }
 
     anyhow::bail!("path does not exist: {}", given.display());
+}
+
+fn collect_matching_multis(dir: &Path, key_filter: Option<&str>) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|p| is_matching_multi(p, key_filter))
+        .collect()
+}
+
+fn is_matching_multi(path: &Path, key_filter: Option<&str>) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    if !name.to_ascii_lowercase().contains("[multi]") {
+        return false;
+    }
+    key_filter.is_none_or(|key| decisions::decision_key(name) == key)
 }
 
 fn pick_candidate(candidates: Vec<PathBuf>, dir: &Path) -> Result<PathBuf> {

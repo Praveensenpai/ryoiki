@@ -144,44 +144,21 @@ fn render_subview_body(
     cursor: usize,
     state: &AppState,
 ) {
-    let sel_count = item.selected_seasons_count();
-    let sel_bytes: u64 = item
-        .seasons
-        .iter()
-        .filter(|s| s.is_selected)
-        .map(|s| s.size_bytes)
-        .sum();
-
-    let title = format!(
-        " Seasons in {} — Selected: {}/{} ({}) ",
-        item.title,
-        sel_count,
-        item.seasons.len(),
-        disk::format_bytes(sel_bytes)
-    );
-
+    let title = subview_body_title(item);
     let inner_height = area.height.saturating_sub(3) as usize;
-    let scroll_offset = if cursor >= inner_height {
-        cursor - inner_height + 1
-    } else {
-        0
-    };
+    let scroll_offset = cursor.saturating_add(1).saturating_sub(inner_height);
 
-    let mut lines = Vec::new();
-    lines.push(build_season_header_line());
-
+    let mut lines = vec![build_season_header_line()];
     let visible = item
         .seasons
         .iter()
         .enumerate()
         .skip(scroll_offset)
         .take(inner_height);
-
     for (vis_idx, (abs_idx, season)) in visible.enumerate() {
         let is_cursor = (scroll_offset + vis_idx) == cursor;
         lines.push(build_season_line(season, is_cursor, abs_idx + 1, state));
     }
-
     if lines.len() == 1 {
         lines.push(Line::from(vec![Span::styled(
             "   (No seasons found in this item)",
@@ -194,11 +171,25 @@ fn render_subview_body(
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(Color::White));
-
-    let body = Paragraph::new(lines).block(block);
-    f.render_widget(body, area);
-
+    f.render_widget(Paragraph::new(lines).block(block), area);
     super::render_scrollbar(f, area, item.seasons.len(), inner_height, scroll_offset);
+}
+
+fn subview_body_title(item: &MediaItem) -> String {
+    let sel_count = item.selected_seasons_count();
+    let sel_bytes: u64 = item
+        .seasons
+        .iter()
+        .filter(|s| s.is_selected)
+        .map(|s| s.size_bytes)
+        .sum();
+    format!(
+        " Seasons in {} — Selected: {}/{} ({}) ",
+        item.title,
+        sel_count,
+        item.seasons.len(),
+        disk::format_bytes(sel_bytes)
+    )
 }
 
 fn build_season_header_line() -> Line<'static> {
@@ -226,7 +217,6 @@ fn build_season_line<'a>(
     } else {
         Span::raw("   ")
     };
-
     let check = if season.is_selected {
         Span::styled(
             "[✓] ",
@@ -237,7 +227,6 @@ fn build_season_line<'a>(
     } else {
         Span::styled("[ ] ", Style::default().fg(Color::DarkGray))
     };
-
     let title_style = if cursor {
         Style::default()
             .fg(Color::White)
@@ -249,27 +238,30 @@ fn build_season_line<'a>(
         format!("{num:02}. {:<32} ", truncate_str(&season.title, 32)),
         title_style,
     );
-
-    let size_str = disk::format_bytes(season.size_bytes);
-    let size = Span::styled(format!("{size_str:<9} "), Style::default().fg(Color::Cyan));
-
+    let size = Span::styled(
+        format!("{:<9} ", disk::format_bytes(season.size_bytes)),
+        Style::default().fg(Color::Cyan),
+    );
     let sync_badge = build_season_sync_badge(season, state.direction);
-
     let mut spans = vec![pointer, check, title, size, sync_badge];
-
-    if state.direction == TransferDirection::Pull {
-        if let Some(disk) = state.local_disk {
-            if season.sync_status.missing_bytes > disk.free_bytes {
-                spans.push(Span::raw(" "));
-                spans.push(Span::styled(
-                    "🚫 No Space",
-                    Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-                ));
-            }
-        }
-    }
-
+    append_no_space_warning(&mut spans, season, state);
     Line::from(spans)
+}
+
+fn append_no_space_warning(spans: &mut Vec<Span<'_>>, season: &MediaSeason, state: &AppState) {
+    if state.direction != TransferDirection::Pull {
+        return;
+    }
+    let Some(disk) = state.local_disk else {
+        return;
+    };
+    if season.sync_status.missing_bytes > disk.free_bytes {
+        spans.push(Span::raw(" "));
+        spans.push(Span::styled(
+            "🚫 No Space",
+            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+        ));
+    }
 }
 
 fn build_season_sync_badge(season: &MediaSeason, dir: TransferDirection) -> Span<'static> {

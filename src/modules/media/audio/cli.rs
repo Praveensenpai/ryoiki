@@ -72,15 +72,21 @@ pub enum AudioSubcommand {
     },
 }
 
+struct AssignFlags {
+    keep_multi: bool,
+    keep_siblings: bool,
+    dry_run: bool,
+}
+
 /// Dispatches CLI subcommands to the standalone `dubstrip` engine.
 pub fn handle_cli(sub: AudioSubcommand) -> Result<()> {
     match sub {
-        AudioSubcommand::Retry => return handle_retry(),
+        AudioSubcommand::Retry => handle_retry(),
         AudioSubcommand::Pending {
             notify,
             scan,
             silence,
-        } => return handle_pending(notify, scan, silence.as_deref()),
+        } => handle_pending(notify, scan, silence.as_deref()),
         AudioSubcommand::Assign {
             path,
             language,
@@ -88,41 +94,51 @@ pub fn handle_cli(sub: AudioSubcommand) -> Result<()> {
             keep_siblings,
             dry_run,
         } => {
-            use std::io::{self, BufRead, Write};
-            let path = match path {
-                Some(p) if !p.trim().is_empty() => p,
-                _ => {
-                    // No path given: launch the interactive picker.
-                    return super::assign::interactive_assign();
-                }
-            };
-            let language = match language {
-                Some(l) if !l.trim().is_empty() => l,
-                _ => {
-                    print!("  Language to keep: ");
-                    io::stdout().flush()?;
-                    let mut buf = String::new();
-                    io::stdin().lock().read_line(&mut buf)?;
-                    buf.trim().to_string()
-                }
-            };
-            if path.is_empty() || language.is_empty() {
-                println!("  {} path and language are required", "✖".red().bold());
-                return Ok(());
-            }
-            return super::assign::handle_assign(
-                &path,
-                &language,
+            let flags = AssignFlags {
                 keep_multi,
                 keep_siblings,
                 dry_run,
-            );
+            };
+            handle_assign_cli(path, language, &flags)
         }
-        AudioSubcommand::Inspect { .. }
-        | AudioSubcommand::Strip { .. }
-        | AudioSubcommand::Sweep { .. } => {}
+        other => run_dubstrip(other),
     }
+}
 
+fn handle_assign_cli(
+    path: Option<String>,
+    language: Option<String>,
+    flags: &AssignFlags,
+) -> Result<()> {
+    use std::io::{self, BufRead, Write};
+
+    let Some(path) = path.filter(|p| !p.trim().is_empty()) else {
+        return super::assign::interactive_assign();
+    };
+    let language = match language {
+        Some(l) if !l.trim().is_empty() => l,
+        _ => {
+            print!("  Language to keep: ");
+            io::stdout().flush()?;
+            let mut buf = String::new();
+            io::stdin().lock().read_line(&mut buf)?;
+            buf.trim().to_string()
+        }
+    };
+    if path.is_empty() || language.is_empty() {
+        println!("  {} path and language are required", "✖".red().bold());
+        return Ok(());
+    }
+    super::assign::handle_assign(
+        &path,
+        &language,
+        flags.keep_multi,
+        flags.keep_siblings,
+        flags.dry_run,
+    )
+}
+
+fn run_dubstrip(sub: AudioSubcommand) -> Result<()> {
     let Some(bin) = find_dubstrip_bin() else {
         println!(
             "\n  {} dubstrip utility not found in PATH or ~/.local/bin/dubstrip",

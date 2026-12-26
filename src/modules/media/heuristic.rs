@@ -166,43 +166,44 @@ pub(crate) fn extract_resolution(input: &str) -> Option<String> {
     }
 }
 
+fn parse_digits_at(chars: &[char], start: usize) -> (Option<u32>, usize) {
+    let mut end = start;
+    while end < chars.len() && chars[end].is_ascii_digit() {
+        end += 1;
+    }
+    let val = chars[start..end].iter().collect::<String>().parse().ok();
+    (val, end)
+}
+
+fn parse_ep_after_season(chars: &[char], j: usize) -> Option<u32> {
+    if j < chars.len() && matches!(chars[j], 'e' | 'E') {
+        return parse_digits_at(chars, j + 1).0;
+    }
+    let mut k = j;
+    while k < chars.len() && matches!(chars[k], ' ' | '-' | '.') {
+        k += 1;
+    }
+    if k < chars.len() && chars[k].is_ascii_digit() {
+        parse_digits_at(chars, k).0
+    } else {
+        None
+    }
+}
+
 fn extract_season_episode(input: &str) -> (Option<u32>, Option<u32>) {
     let chars: Vec<char> = input.chars().collect();
     let mut detected_season = None;
     for i in 0..chars.len() {
-        if matches!(chars[i], 's' | 'S') && i + 1 < chars.len() && chars[i + 1].is_ascii_digit() {
-            let mut j = i + 1;
-            while j < chars.len() && chars[j].is_ascii_digit() {
-                j += 1;
-            }
-            if let Ok(s) = chars[i + 1..j].iter().collect::<String>().parse::<u32>() {
-                detected_season = Some(s);
-            }
-            let parse_ep = |start: usize| -> Option<u32> {
-                let mut k = start;
-                while k < chars.len() && chars[k].is_ascii_digit() {
-                    k += 1;
-                }
-                chars[start..k]
-                    .iter()
-                    .collect::<String>()
-                    .parse::<u32>()
-                    .ok()
-            };
-            if j < chars.len() && matches!(chars[j], 'e' | 'E') {
-                if let (Some(s), Some(e)) = (detected_season, parse_ep(j + 1)) {
-                    return (Some(s), Some(e));
-                }
-            }
-            let mut k = j;
-            while k < chars.len() && matches!(chars[k], ' ' | '-' | '.') {
-                k += 1;
-            }
-            if k < chars.len() && chars[k].is_ascii_digit() {
-                if let (Some(s), Some(e)) = (detected_season, parse_ep(k)) {
-                    return (Some(s), Some(e));
-                }
-            }
+        if !matches!(chars[i], 's' | 'S') || i + 1 >= chars.len() || !chars[i + 1].is_ascii_digit()
+        {
+            continue;
+        }
+        let (s_opt, j) = parse_digits_at(&chars, i + 1);
+        if s_opt.is_some() {
+            detected_season = s_opt;
+        }
+        if let (Some(s), Some(e)) = (detected_season, parse_ep_after_season(&chars, j)) {
+            return (Some(s), Some(e));
         }
     }
     let lower = input.to_ascii_lowercase();
@@ -219,17 +220,12 @@ fn extract_season_episode(input: &str) -> (Option<u32>, Option<u32>) {
 }
 
 fn extract_year(input: &str) -> Option<u32> {
-    let words: Vec<&str> = input.split(|c: char| !c.is_ascii_digit()).collect();
-    for w in words.into_iter().rev() {
-        if w.len() == 4 {
-            if let Ok(yr) = w.parse::<u32>() {
-                if (1920..=2099).contains(&yr) {
-                    return Some(yr);
-                }
-            }
-        }
-    }
-    None
+    input
+        .split(|c: char| !c.is_ascii_digit())
+        .rev()
+        .filter(|w| w.len() == 4)
+        .filter_map(|w| w.parse::<u32>().ok())
+        .find(|yr| (1920..=2099).contains(yr))
 }
 
 const TITLE_CUT_TAGS: &[&str] = &[
@@ -254,6 +250,21 @@ const TITLE_CUT_TAGS: &[&str] = &[
     "japanese",
 ];
 
+fn min_season_cut(lower: &str, mut cut: usize) -> usize {
+    for s in 0..=9 {
+        let short = format!("s{s}");
+        let long = format!("season {s}");
+        cut = [short.as_str(), long.as_str()]
+            .into_iter()
+            .filter_map(|m| lower.find(m))
+            .fold(cut, usize::min);
+    }
+    ["season", "sp"]
+        .into_iter()
+        .filter_map(|m| lower.find(m))
+        .fold(cut, usize::min)
+}
+
 fn extract_title(
     input: &str,
     year: Option<u32>,
@@ -263,32 +274,16 @@ fn extract_title(
     let mut cut_idx = input.len();
     let lower = input.to_ascii_lowercase();
 
-    if let Some(yr) = year {
-        if let Some(pos) = input.find(&yr.to_string()) {
-            cut_idx = cut_idx.min(pos);
-        }
+    if let Some(pos) = year.and_then(|yr| input.find(&yr.to_string())) {
+        cut_idx = cut_idx.min(pos);
     }
-
     if season.is_some() {
-        for s in 0..=9 {
-            for m in [format!("s{s}"), format!("season {s}")] {
-                if let Some(pos) = lower.find(&m) {
-                    cut_idx = cut_idx.min(pos);
-                }
-            }
-        }
-        for marker in ["season", "sp"] {
-            if let Some(pos) = lower.find(marker) {
-                cut_idx = cut_idx.min(pos);
-            }
-        }
+        cut_idx = min_season_cut(&lower, cut_idx);
     }
-
-    for tag in TITLE_CUT_TAGS {
-        if let Some(pos) = lower.find(tag) {
-            cut_idx = cut_idx.min(pos);
-        }
-    }
+    cut_idx = TITLE_CUT_TAGS
+        .iter()
+        .filter_map(|tag| lower.find(tag))
+        .fold(cut_idx, usize::min);
 
     let title = input[..cut_idx]
         .replace(['.', '_', '-'], " ")

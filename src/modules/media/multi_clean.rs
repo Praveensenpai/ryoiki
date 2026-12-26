@@ -201,39 +201,18 @@ pub fn handle_cli(args: &MultiArgs) -> Result<()> {
     let home_path = PathBuf::from(home);
     let include_local = !args.source.drive;
     let include_drive = !args.source.local;
-
-    println!(
-        "\n  {} Scanning [Multi] files ({})...",
-        "▶".cyan().bold(),
-        match (include_local, include_drive) {
-            (true, true) => "Local SSD + Google Drive",
-            (true, false) => "Local SSD",
-            (false, true) => "Google Drive",
-            (false, false) => "none",
-        }
-    );
+    print_scan_header(include_local, include_drive);
 
     let scan = scan::scan_all(&home_path, include_local, include_drive);
     if let Some(warn) = &scan.cloud_warning {
         println!("  {} {}\n", "⚠".yellow().bold(), warn.yellow());
     }
-
-    let filter = if args.safe_only {
-        StatusFilter::SafeOnly
-    } else {
-        StatusFilter::All
-    };
-    let scope = match (include_local, include_drive) {
-        (true, false) => MultiScope::Local,
-        (false, true) => MultiScope::Drive,
-        _ => MultiScope::Both,
-    };
+    let (scope, filter) = resolve_scope_filter(args, include_local, include_drive);
 
     if args.dry_run || !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         print_plain_summary(&scan.files, scope, filter);
         return Ok(());
     }
-
     if scan.files.is_empty() {
         println!("  {} No [Multi] files found.\n", "✔".green().bold());
         return Ok(());
@@ -253,9 +232,7 @@ pub fn handle_cli(args: &MultiArgs) -> Result<()> {
         cloud_warning: scan.cloud_warning,
         status_msg: None,
     };
-
-    let confirmed = run_tui(&mut state)?;
-    if !confirmed {
+    if !run_tui(&mut state)? {
         println!("\n  {} Cancelled.\n", "•".dimmed());
         return Ok(());
     }
@@ -264,6 +241,37 @@ pub fn handle_cli(args: &MultiArgs) -> Result<()> {
     let report = execute::execute_deletions(&selected, state.permanent, args.dry_run, &home_path);
     execute::print_report(&report, state.permanent);
     Ok(())
+}
+
+fn print_scan_header(include_local: bool, include_drive: bool) {
+    let target = match (include_local, include_drive) {
+        (true, true) => "Local SSD + Google Drive",
+        (true, false) => "Local SSD",
+        (false, true) => "Google Drive",
+        (false, false) => "none",
+    };
+    println!(
+        "\n  {} Scanning [Multi] files ({target})...",
+        "▶".cyan().bold()
+    );
+}
+
+fn resolve_scope_filter(
+    args: &MultiArgs,
+    include_local: bool,
+    include_drive: bool,
+) -> (MultiScope, StatusFilter) {
+    let filter = if args.safe_only {
+        StatusFilter::SafeOnly
+    } else {
+        StatusFilter::All
+    };
+    let scope = match (include_local, include_drive) {
+        (true, false) => MultiScope::Local,
+        (false, true) => MultiScope::Drive,
+        _ => MultiScope::Both,
+    };
+    (scope, filter)
 }
 
 fn run_tui(state: &mut AppState) -> Result<bool> {
@@ -287,12 +295,14 @@ fn event_loop(
 ) -> Result<bool> {
     loop {
         terminal.draw(|f| ui::render_ui(f, state))?;
-        if let Event::Key(key) = event::read()? {
-            if key.kind == KeyEventKind::Press {
-                if let Some(done) = events::handle_key(key.code, state) {
-                    return Ok(done);
-                }
-            }
+        let Event::Key(key) = event::read()? else {
+            continue;
+        };
+        if key.kind != KeyEventKind::Press {
+            continue;
+        }
+        if let Some(done) = events::handle_key(key.code, state) {
+            return Ok(done);
         }
     }
 }

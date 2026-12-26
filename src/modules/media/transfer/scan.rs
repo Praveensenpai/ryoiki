@@ -178,17 +178,17 @@ fn tag_watched_local(items: &mut [MediaItem]) {
         return;
     };
 
-    for item in played {
-        if let Some(p) = item.get("Path").and_then(|p| p.as_str()) {
-            for it in items.iter_mut() {
-                if it
-                    .local_path
-                    .as_ref()
-                    .is_some_and(|lp| p.contains(&*lp.to_string_lossy()))
-                {
-                    it.is_watched = true;
-                }
-            }
+    let played_paths: Vec<&str> = played
+        .iter()
+        .filter_map(|item| item.get("Path").and_then(|p| p.as_str()))
+        .collect();
+    for it in items.iter_mut() {
+        let Some(lp) = it.local_path.as_ref() else {
+            continue;
+        };
+        let lp_str = lp.to_string_lossy();
+        if played_paths.iter().any(|p| p.contains(&*lp_str)) {
+            it.is_watched = true;
         }
     }
 }

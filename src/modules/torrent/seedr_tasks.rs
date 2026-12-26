@@ -176,17 +176,20 @@ pub(crate) fn worker_alive_by_name(name: &str) -> bool {
     })
 }
 
+fn terminate_worker(pid: Option<u32>) {
+    let Some(pid) = pid.filter(|&p| worker_alive(Some(p))) else {
+        return;
+    };
+    if let Ok(raw_pid) = libc::pid_t::try_from(pid) {
+        // Safety: `pid` was verified live under `/proc/<pid>`.
+        unsafe { libc::kill(raw_pid, libc::SIGTERM) };
+    }
+}
+
 /// Terminates any live local `seedr-dl` worker processes and clears task JSONs.
 pub(crate) fn kill_active_workers() {
     for (path, task) in load_local_tasks(&tasks_dir()) {
-        if let Some(pid) = task.pid {
-            if worker_alive(Some(pid)) {
-                if let Ok(raw_pid) = libc::pid_t::try_from(pid) {
-                    // Safety: `pid` was verified live under `/proc/<pid>`.
-                    unsafe { libc::kill(raw_pid, libc::SIGTERM) };
-                }
-            }
-        }
+        terminate_worker(task.pid);
         let _ = std::fs::remove_file(&path);
     }
 }
@@ -263,16 +266,24 @@ fn synthesize_from_live(list: &SeedrCloudList) -> Vec<SeedrTaskState> {
     list.torrents.iter().map(task_from_live).collect()
 }
 
-// reason: sizes are byte counts well under 2^52; f64 keeps exact integers at this scale.
-#[allow(clippy::cast_precision_loss)]
+fn downloaded_from_progress(total: u64, pct: f64) -> u64 {
+    if total == 0 || !pct.is_finite() || pct <= 0.0 {
+        return 0;
+    }
+    if pct >= 100.0 {
+        return total;
+    }
+    let scaled = format!("{:.0}", pct * 10_000.0)
+        .parse::<u128>()
+        .unwrap_or(0)
+        .min(1_000_000);
+    let bytes = u128::from(total).saturating_mul(scaled) / 1_000_000;
+    u64::try_from(bytes).unwrap_or(total)
+}
+
 fn task_from_live(t: &SeedrCloudTorrent) -> SeedrTaskState {
     let total = t.size.unwrap_or(0);
-    let pct = t.progress.unwrap_or(0.0);
-    let downloaded = if total > 0 && pct > 0.0 {
-        cast_u64((pct / 100.0) * (total as f64))
-    } else {
-        0
-    };
+    let downloaded = downloaded_from_progress(total, t.progress.unwrap_or(0.0));
     let speed = t.download_rate.unwrap_or(0);
     let eta = if speed > 0 && total > downloaded {
         (total - downloaded) / speed
@@ -291,58 +302,51 @@ fn task_from_live(t: &SeedrCloudTorrent) -> SeedrTaskState {
     }
 }
 
-// reason: Seedr progress is a non-negative percentage; truncation is fine for display.
-#[allow(
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
-)]
-fn cast_u64(value: f64) -> u64 {
-    value as u64
+fn format_task_card(t: &SeedrTaskState) -> String {
+    let pct_tenths = if t.total_bytes > 0 {
+        let total = u128::from(t.total_bytes);
+        let raw = (u128::from(t.downloaded_bytes).saturating_mul(1000) + total / 2) / total;
+        u64::try_from(raw).unwrap_or(1000)
+    } else {
+        0
+    };
+    let blocks = usize::try_from((pct_tenths + 50) / 100)
+        .unwrap_or(10)
+        .min(10);
+    let bar = format!(
+        "[{}{}] {}.{}%",
+        "█".repeat(blocks),
+        "░".repeat(10 - blocks),
+        pct_tenths / 10,
+        pct_tenths % 10
+    );
+    let dl_mb = t.downloaded_bytes / 1_048_576;
+    let tot_mb = t.total_bytes / 1_048_576;
+    let spd_x100 = (u128::from(t.speed_bps).saturating_mul(100) + 524_288) / 1_048_576;
+    let clean_name = crate::notify::client::escape_html(&t.file_name);
+    let label = if t.status.eq_ignore_ascii_case("caching") {
+        "caching in Seedr cloud"
+    } else if t.status.eq_ignore_ascii_case("organizing") {
+        "organizing media"
+    } else {
+        "downloading to disk"
+    };
+    let key = crate::notify::style::key("SIZE");
+    crate::notify::style::card(&format!(
+        "<b>{clean_name}</b>\n<code>{bar}</code>  {label}\n{key}{dl_mb}/{tot_mb} MB  ↓ {}.{:02} MB/s  η {}s",
+        spd_x100 / 100,
+        spd_x100 % 100,
+        t.eta_seconds
+    ))
 }
 
 #[must_use]
 pub fn format_seedr_tasks_section(tasks: &[SeedrTaskState]) -> String {
-    if tasks.is_empty() {
-        return String::new();
-    }
-
-    let mut lines = Vec::new();
-    for t in tasks {
-        #[allow(clippy::cast_precision_loss)]
-        let pct = if t.total_bytes > 0 {
-            (t.downloaded_bytes as f64 / t.total_bytes as f64) * 100.0
-        } else {
-            0.0
-        };
-        let blocks = format!("{:.0}", pct / 10.0)
-            .parse::<usize>()
-            .unwrap_or(0)
-            .min(10);
-        let bar = format!(
-            "[{}{}] {pct:.1}%",
-            "█".repeat(blocks),
-            "░".repeat(10 - blocks)
-        );
-        let dl_mb = t.downloaded_bytes / 1_048_576;
-        let tot_mb = t.total_bytes / 1_048_576;
-        #[allow(clippy::cast_precision_loss)]
-        let spd = t.speed_bps as f64 / 1_048_576.0;
-        let clean_name = crate::notify::client::escape_html(&t.file_name);
-        let label = if t.status.eq_ignore_ascii_case("caching") {
-            "caching in Seedr cloud"
-        } else if t.status.eq_ignore_ascii_case("organizing") {
-            "organizing media"
-        } else {
-            "downloading to disk"
-        };
-        let key = crate::notify::style::key("SIZE");
-        lines.push(crate::notify::style::card(&format!(
-            "<b>{clean_name}</b>\n<code>{bar}</code>  {label}\n{key}{dl_mb}/{tot_mb} MB  ↓ {spd:.2} MB/s  η {}s",
-            t.eta_seconds
-        )));
-    }
-    lines.join("\n")
+    tasks
+        .iter()
+        .map(format_task_card)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[cfg(test)]

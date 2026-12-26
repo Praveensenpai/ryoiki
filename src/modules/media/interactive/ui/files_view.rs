@@ -9,8 +9,8 @@ use ratatui::{
 
 use super::truncate_str;
 use crate::modules::media::disk;
-use crate::modules::media::interactive::{AppState, ViewMode};
-use crate::modules::media::transfer::{MediaFile, TransferDirection};
+use crate::modules::media::interactive::{selection, trash, AppState, ViewMode};
+use crate::modules::media::transfer::{MediaFile, SyncStatus, TransferDirection};
 
 pub fn render_files_ui(
     f: &mut Frame,
@@ -56,87 +56,11 @@ fn render_files_header(
     area: Rect,
     title: &str,
     files: &[MediaFile],
-    sync_status: crate::modules::media::transfer::SyncStatus,
+    sync_status: SyncStatus,
     dir: TransferDirection,
 ) {
-    let total_files = files.len();
-    let total_sz = disk::format_bytes(sync_status.total_bytes);
-    let line1 = match dir {
-        TransferDirection::Push => Line::from(vec![
-            Span::raw(" Total: "),
-            Span::styled(
-                format!("{total_files} files ({total_sz})"),
-                Style::default()
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::raw(" │ In Cloud: "),
-            Span::styled(
-                format!("{} files", sync_status.other_files),
-                Style::default().fg(Color::Green),
-            ),
-            Span::raw(" │ Local Only: "),
-            Span::styled(
-                format!(
-                    "{} files",
-                    total_files.saturating_sub(sync_status.other_files)
-                ),
-                Style::default().fg(Color::Cyan),
-            ),
-        ]),
-        TransferDirection::Pull => {
-            let miss_sz = disk::format_bytes(sync_status.missing_bytes);
-            let missing_files = total_files.saturating_sub(sync_status.other_files);
-            Line::from(vec![
-                Span::raw(" Total: "),
-                Span::styled(
-                    format!("{total_files} files ({total_sz})"),
-                    Style::default()
-                        .fg(Color::Yellow)
-                        .add_modifier(Modifier::BOLD),
-                ),
-                Span::raw(" │ On SSD: "),
-                Span::styled(
-                    format!("{} files", sync_status.other_files),
-                    Style::default().fg(Color::Green),
-                ),
-                Span::raw(" │ Need Download: "),
-                Span::styled(
-                    format!("{missing_files} files ({miss_sz})"),
-                    Style::default()
-                        .fg(Color::LightRed)
-                        .add_modifier(Modifier::BOLD),
-                ),
-            ])
-        }
-    };
-
-    let selected: Vec<&MediaFile> = files.iter().filter(|f| f.is_selected).collect();
-    let line2 = if selected.is_empty() {
-        Line::from(vec![Span::styled(
-            " Selected: none  ·  press [Space] to pick individual files",
-            Style::default().fg(Color::DarkGray),
-        )])
-    } else {
-        let sel_bytes: u64 = selected.iter().map(|f| f.size_bytes).sum();
-        Line::from(vec![
-            Span::raw(" Selected: "),
-            Span::styled(
-                format!(
-                    "{} file(s) ({})",
-                    selected.len(),
-                    disk::format_bytes(sel_bytes)
-                ),
-                Style::default()
-                    .fg(Color::Green)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(
-                "  ·  press [p] to transfer",
-                Style::default().fg(Color::DarkGray),
-            ),
-        ])
-    };
+    let line1 = build_files_summary_line(files.len(), sync_status, dir);
+    let line2 = build_files_selected_line(files);
 
     let block = Block::default()
         .title(format!(" 📄 Files in {title} "))
@@ -149,6 +73,76 @@ fn render_files_header(
         .alignment(Alignment::Center)
         .block(block);
     f.render_widget(para, area);
+}
+
+fn build_files_summary_line(
+    total_files: usize,
+    sync_status: SyncStatus,
+    dir: TransferDirection,
+) -> Line<'static> {
+    let total_sz = disk::format_bytes(sync_status.total_bytes);
+    let missing_files = total_files.saturating_sub(sync_status.other_files);
+    let (other_lbl, miss_lbl, miss_text, miss_style) = match dir {
+        TransferDirection::Push => (
+            " │ In Cloud: ",
+            " │ Local Only: ",
+            format!("{missing_files} files"),
+            Style::default().fg(Color::Cyan),
+        ),
+        TransferDirection::Pull => (
+            " │ On SSD: ",
+            " │ Need Download: ",
+            format!(
+                "{missing_files} files ({})",
+                disk::format_bytes(sync_status.missing_bytes)
+            ),
+            Style::default()
+                .fg(Color::LightRed)
+                .add_modifier(Modifier::BOLD),
+        ),
+    };
+    Line::from(vec![
+        Span::raw(" Total: "),
+        Span::styled(
+            format!("{total_files} files ({total_sz})"),
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::raw(other_lbl),
+        Span::styled(
+            format!("{} files", sync_status.other_files),
+            Style::default().fg(Color::Green),
+        ),
+        Span::raw(miss_lbl),
+        Span::styled(miss_text, miss_style),
+    ])
+}
+
+fn build_files_selected_line(files: &[MediaFile]) -> Line<'static> {
+    let (count, sel_bytes) = files
+        .iter()
+        .filter(|f| f.is_selected)
+        .fold((0usize, 0u64), |(c, b), f| (c + 1, b + f.size_bytes));
+    if count == 0 {
+        return Line::from(vec![Span::styled(
+            " Selected: none  ·  press [Space] to pick individual files",
+            Style::default().fg(Color::DarkGray),
+        )]);
+    }
+    Line::from(vec![
+        Span::raw(" Selected: "),
+        Span::styled(
+            format!("{count} file(s) ({})", disk::format_bytes(sel_bytes)),
+            Style::default()
+                .fg(Color::Green)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(
+            "  ·  press [p] to transfer",
+            Style::default().fg(Color::DarkGray),
+        ),
+    ])
 }
 
 fn render_files_body(
@@ -284,7 +278,7 @@ pub fn handle_files_key(
     state: &mut AppState,
     item_idx: usize,
     season_idx: Option<usize>,
-    mut cursor: usize,
+    cursor: usize,
 ) -> Option<bool> {
     let files_len = {
         let item = state.current_items().get(item_idx)?;
@@ -296,54 +290,26 @@ pub fn handle_files_key(
 
     match code {
         KeyCode::Up | KeyCode::Char('k') if files_len > 0 => {
-            cursor = if cursor > 0 {
-                cursor - 1
-            } else {
-                files_len - 1
-            };
+            let next = wrap_files_cursor(cursor, files_len, false);
             state.view_mode = ViewMode::FilesView {
                 item_idx,
                 season_idx,
-                cursor,
+                cursor: next,
             };
-            None
         }
         KeyCode::Down | KeyCode::Char('j') if files_len > 0 => {
-            cursor = if cursor + 1 < files_len {
-                cursor + 1
-            } else {
-                0
-            };
+            let next = wrap_files_cursor(cursor, files_len, true);
             state.view_mode = ViewMode::FilesView {
                 item_idx,
                 season_idx,
-                cursor,
+                cursor: next,
             };
-            None
         }
-        KeyCode::Char(' ') => {
-            crate::modules::media::interactive::selection::toggle_file(
-                state, item_idx, season_idx, cursor,
-            );
-            None
-        }
-        KeyCode::Char('a') => {
-            crate::modules::media::interactive::selection::select_all_files(
-                state, item_idx, season_idx,
-            );
-            None
-        }
-        KeyCode::Char('n') => {
-            crate::modules::media::interactive::selection::clear_all_files(
-                state, item_idx, season_idx,
-            );
-            None
-        }
-        KeyCode::Char('p') => Some(true),
-        KeyCode::Char('d') => {
-            crate::modules::media::interactive::trash::request_from_current(state);
-            None
-        }
+        KeyCode::Char(' ') => selection::toggle_file(state, item_idx, season_idx, cursor),
+        KeyCode::Char('a') => selection::select_all_files(state, item_idx, season_idx),
+        KeyCode::Char('n') => selection::clear_all_files(state, item_idx, season_idx),
+        KeyCode::Char('p') => return Some(true),
+        KeyCode::Char('d') => trash::request_from_current(state),
         KeyCode::Enter | KeyCode::Esc | KeyCode::Left | KeyCode::Char('q') => {
             state.view_mode = match season_idx {
                 Some(s_idx) => ViewMode::SubView {
@@ -352,8 +318,22 @@ pub fn handle_files_key(
                 },
                 None => ViewMode::Main,
             };
-            None
         }
-        _ => None,
+        _ => {}
+    }
+    None
+}
+
+fn wrap_files_cursor(cursor: usize, len: usize, down: bool) -> usize {
+    if down {
+        if cursor + 1 < len {
+            cursor + 1
+        } else {
+            0
+        }
+    } else if cursor > 0 {
+        cursor - 1
+    } else {
+        len - 1
     }
 }

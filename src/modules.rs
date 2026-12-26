@@ -143,6 +143,12 @@ fn platform_modules() -> Vec<Module> {
 }
 
 fn environment_modules() -> Vec<Module> {
+    let mut mods = user_app_modules();
+    mods.extend(system_tuning_modules());
+    mods
+}
+
+fn user_app_modules() -> Vec<Module> {
     vec![
         Module {
             id: "prompt",
@@ -180,6 +186,11 @@ fn environment_modules() -> Vec<Module> {
             default_enabled: true,
             deps: &[],
         },
+    ]
+}
+
+fn system_tuning_modules() -> Vec<Module> {
+    vec![
         Module {
             id: "dotfiles",
             title: "Aesthetic Dotfiles",
@@ -222,31 +233,28 @@ fn environment_modules() -> Vec<Module> {
 /// preserving canonical module execution order.
 pub fn resolve_dependencies(selected_ids: &[String]) -> Vec<String> {
     let all_modules = get_available_modules();
-    let mut needed = HashSet::new();
+    let mut needed: HashSet<&str> = selected_ids.iter().map(String::as_str).collect();
 
-    for id in selected_ids {
-        needed.insert(id.as_str());
-    }
-
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for module in &all_modules {
-            if needed.contains(module.id) {
-                for &dep in module.deps {
-                    if needed.insert(dep) {
-                        changed = true;
-                    }
-                }
-            }
-        }
-    }
+    while expand_deps_once(&all_modules, &mut needed) {}
 
     all_modules
-        .into_iter()
+        .iter()
         .filter(|m| needed.contains(m.id))
         .map(|m| m.id.to_string())
         .collect()
+}
+
+fn expand_deps_once<'a>(all_modules: &'a [Module], needed: &mut HashSet<&'a str>) -> bool {
+    let mut changed = false;
+    for module in all_modules {
+        if !needed.contains(module.id) {
+            continue;
+        }
+        for &dep in module.deps {
+            changed |= needed.insert(dep);
+        }
+    }
+    changed
 }
 
 /// Dispatches and executes a selected module by its unique identifier.

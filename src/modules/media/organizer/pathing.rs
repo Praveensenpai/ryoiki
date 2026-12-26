@@ -105,26 +105,21 @@ pub fn resolve_series_dir(parent_category: &Path, title: &str) -> PathBuf {
         return exact_dir;
     }
 
-    if let Ok(entries) = fs::read_dir(parent_category) {
-        let mut candidates: Vec<PathBuf> = Vec::new();
-        for entry in entries.flatten() {
-            if entry.path().is_dir() {
-                if let Some(folder_name) = entry.file_name().to_str() {
-                    if is_franchise_prefix(title, folder_name) {
-                        candidates.push(entry.path());
-                    }
-                }
-            }
-        }
-        if let Some(best) = candidates
-            .into_iter()
-            .max_by_key(|p| p.to_string_lossy().len())
-        {
-            return best;
-        }
-    }
+    let Ok(entries) = fs::read_dir(parent_category) else {
+        return exact_dir;
+    };
 
-    exact_dir
+    entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|name| is_franchise_prefix(title, name))
+        })
+        .max_by_key(|p| p.to_string_lossy().len())
+        .unwrap_or(exact_dir)
 }
 
 fn is_franchise_prefix(title: &str, folder_name: &str) -> bool {

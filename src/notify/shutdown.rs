@@ -7,20 +7,10 @@ use super::client::{format_card, send_alert};
 use super::config::TelegramConfig;
 
 pub fn send_shutdown_notification(config: &TelegramConfig) -> Result<()> {
-    let mut last_err = None;
-    for attempt in 1..=3 {
+    super::system::send_with_retries(3, Duration::from_secs(2), || {
         let card = build_shutdown_card(config);
-        match send_alert(&config.bot_token, &config.chat_id, &card) {
-            Ok(()) => return Ok(()),
-            Err(err) => {
-                last_err = Some(err);
-                if attempt < 3 {
-                    std::thread::sleep(Duration::from_secs(2));
-                }
-            }
-        }
-    }
-    last_err.map_or(Ok(()), Err)
+        send_alert(&config.bot_token, &config.chat_id, &card)
+    })
 }
 
 fn build_shutdown_card(config: &TelegramConfig) -> String {

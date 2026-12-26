@@ -2,7 +2,10 @@ use reqwest::blocking::Client;
 
 use super::access::{self, AccessAction, AccessControl};
 use super::callbacks::handle_callback_query;
-use super::client::{download_telegram_file, reply};
+use super::client::{
+    answer_callback, download_telegram_file, edit_message, reply, reply_with_keyboard_id,
+    send_typing,
+};
 use super::gate::handle_untrusted_message;
 use super::torrents::{handle_magnet, handle_torrent_file, MagnetOutcome};
 use super::types::{CallbackQuery, Message};
@@ -14,6 +17,18 @@ mod commands;
 
 use commands::dispatch_command;
 
+fn scoped_config(
+    config: &TelegramConfig,
+    is_owner: bool,
+    chat_id: i64,
+) -> std::borrow::Cow<'_, TelegramConfig> {
+    if is_owner {
+        std::borrow::Cow::Borrowed(config)
+    } else {
+        std::borrow::Cow::Owned(config.with_chat_id(&chat_id.to_string()))
+    }
+}
+
 pub fn route_message(
     client: &Client,
     config: &TelegramConfig,
@@ -21,60 +36,45 @@ pub fn route_message(
     access: &AccessControl,
     msg: Message,
 ) {
-    let Ok(owner_id) = config.chat_id.parse::<i64>() else {
-        return;
-    };
-    let Some(user) = msg.from.as_ref() else {
+    let (Ok(owner_id), Some(user)) = (config.chat_id.parse::<i64>(), msg.from.as_ref()) else {
         return;
     };
     let is_owner = user.id == owner_id;
-
     if !is_owner && !access.is_authorized(user.id) {
         handle_untrusted_message(client, config, access, &msg, user);
         return;
     }
-
-    // Approved non-owner users get their own replies; the owner keeps
-    // replying to the configured chat.
-    let chat_id = msg.chat.as_ref().map_or(user.id, |c| c.id).to_string();
-    let reply_config;
-    let config = if is_owner {
-        config
-    } else {
-        reply_config = config.with_chat_id(&chat_id);
-        &reply_config
-    };
-
-    if is_owner {
-        if let Some(doc) = msg.document {
-            handle_torrent_document(client, config, &doc);
-            return;
+    // Approved non-owner users get their own replies; the owner keeps the configured chat.
+    let config = scoped_config(
+        config,
+        is_owner,
+        msg.chat.as_ref().map_or(user.id, |c| c.id),
+    );
+    if let Some(doc) = msg.document {
+        if is_owner {
+            handle_torrent_document(client, &config, &doc);
         }
-    } else if msg.document.is_some() {
         return;
     }
-
-    let Some(text) = msg.text.as_deref().or(msg.caption.as_deref()) else {
+    let Some(trimmed) = msg
+        .text
+        .as_deref()
+        .or(msg.caption.as_deref())
+        .map(str::trim)
+    else {
         return;
     };
-    let trimmed = text.trim();
-
     if let Some((cmd, full_text)) = extract_command(trimmed) {
-        super::client::send_typing(client, &config.bot_token, &config.chat_id);
-        if let Err(e) = dispatch_command(client, config, prompts, (cmd, full_text)) {
-            let err_msg = format!(
-                "{}\n<code>{}</code>",
-                style::accent("!", &format!("Command {cmd} failed")),
-                escape_html(&e.to_string())
-            );
+        send_typing(client, &config.bot_token, &config.chat_id);
+        if let Err(e) = dispatch_command(client, &config, prompts, (cmd, full_text)) {
+            let err_msg = format_action_error(&format!("Command {cmd} failed"), &e.to_string());
             let _ = reply(client, &config.bot_token, &config.chat_id, &err_msg);
         }
         return;
     }
-
     if let Some(magnet) = extract_magnet(trimmed) {
-        super::client::send_typing(client, &config.bot_token, &config.chat_id);
-        handle_magnet_message(client, config, prompts, &magnet);
+        send_typing(client, &config.bot_token, &config.chat_id);
+        handle_magnet_message(client, &config, prompts, &magnet);
     }
 }
 
@@ -90,7 +90,7 @@ pub(crate) fn handle_magnet_message(
         }
         MagnetOutcome::Prompt { text, hash } => {
             let keyboard = crate::bot::keyboards::seedr_queue_keyboard(&hash);
-            let msg_id = super::client::reply_with_keyboard_id(
+            let msg_id = reply_with_keyboard_id(
                 client,
                 &config.bot_token,
                 &config.chat_id,
@@ -106,7 +106,7 @@ pub(crate) fn handle_magnet_message(
                     &hash,
                     config.seedr_prompt_timeout_secs,
                     move |msg_id| {
-                        let _ = super::client::edit_message(
+                        let _ = edit_message(
                             &client,
                             &cfg.bot_token,
                             &cfg.chat_id,
@@ -145,72 +145,68 @@ pub fn route_callback(
     access: &AccessControl,
     cb: CallbackQuery,
 ) {
-    let Ok(owner_id) = config.chat_id.parse::<i64>() else {
+    let (Ok(owner_id), Some(data)) = (config.chat_id.parse::<i64>(), cb.data) else {
         return;
     };
     let is_owner = cb.from.id == owner_id;
     if !is_owner && !access.is_authorized(cb.from.id) {
         return;
     }
-
-    let Some(data) = cb.data else {
-        return;
-    };
-
     // Only the owner may grant or revoke access.
-    if is_owner {
-        if let Some((action, target)) = access::parse_callback(&data) {
-            let _ = super::client::answer_callback(
-                client,
-                &config.bot_token,
-                &cb.id,
-                callback_toast(&data),
-            );
-            handle_access_callback(client, config, access, action, target, cb.message.as_ref());
-            return;
-        }
-    } else if data.starts_with(access::CALLBACK_PREFIX) {
+    if let Some((action, target)) = is_owner.then(|| access::parse_callback(&data)).flatten() {
+        let _ = answer_callback(client, &config.bot_token, &cb.id, callback_toast(&data));
+        handle_access_callback(client, config, access, action, target, cb.message.as_ref());
         return;
     }
-
+    if !is_owner && data.starts_with(access::CALLBACK_PREFIX) {
+        return;
+    }
     let Some(msg) = cb.message else {
         return;
     };
-
-    let _ =
-        super::client::answer_callback(client, &config.bot_token, &cb.id, callback_toast(&data));
-    let reply_config;
-    let config = if is_owner {
-        config
-    } else {
-        let chat_id = msg.chat.as_ref().map_or(cb.from.id, |c| c.id).to_string();
-        reply_config = config.with_chat_id(&chat_id);
-        &reply_config
-    };
-    if let Err(e) = handle_callback_query(client, config, prompts, &data, msg.id) {
+    let _ = answer_callback(client, &config.bot_token, &cb.id, callback_toast(&data));
+    let config = scoped_config(
+        config,
+        is_owner,
+        msg.chat.as_ref().map_or(cb.from.id, |c| c.id),
+    );
+    if let Err(e) = handle_callback_query(client, &config, prompts, &data, msg.id) {
         eprintln!("[bot] Callback error ({data}): {e}");
-        let err_msg = format_callback_error(&e);
-        if super::client::edit_message(
-            client,
-            &config.bot_token,
-            &config.chat_id,
-            msg.id,
-            &err_msg,
-            None,
-        )
-        .is_err()
-        {
-            let _ = reply(client, &config.bot_token, &config.chat_id, &err_msg);
-        }
+        reply_callback_error(client, &config, &msg, &e);
     }
 }
 
-fn format_callback_error(err: &anyhow::Error) -> String {
+fn reply_callback_error(
+    client: &Client,
+    config: &TelegramConfig,
+    msg: &Message,
+    err: &anyhow::Error,
+) {
+    let err_msg = format_callback_error(err);
+    if edit_message(
+        client,
+        &config.bot_token,
+        &config.chat_id,
+        msg.id,
+        &err_msg,
+        None,
+    )
+    .is_err()
+    {
+        let _ = reply(client, &config.bot_token, &config.chat_id, &err_msg);
+    }
+}
+
+fn format_action_error(label: &str, err: &str) -> String {
     format!(
         "{}\n<code>{}</code>",
-        style::accent("!", "Action failed"),
-        escape_html(&err.to_string())
+        style::accent("!", label),
+        escape_html(err)
     )
+}
+
+fn format_callback_error(err: &anyhow::Error) -> String {
+    format_action_error("Action failed", &err.to_string())
 }
 
 /// Applies an owner Approve/Deny decision and rewrites the prompt message.
@@ -258,7 +254,7 @@ fn handle_access_callback(
     };
 
     if let Some(msg) = msg {
-        let _ = super::client::edit_message(
+        let _ = edit_message(
             client,
             &config.bot_token,
             &config.chat_id,

@@ -45,19 +45,20 @@ pub fn render_ui(f: &mut Frame, state: &AppState) {
 }
 
 fn render_header(f: &mut Frame, area: Rect, state: &AppState) {
-    let (sel_local, sel_local_b, sel_drive, sel_drive_b) = state.selected_totals();
-    let mode_tag = if state.permanent {
-        "PERMANENT"
-    } else {
-        "TRASH 7d"
-    };
-    let mode_color = if state.permanent {
-        Color::Red
-    } else {
-        Color::Green
-    };
+    let lines = vec![build_header_line1(state), build_header_line2(state)];
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::DarkGray));
+    f.render_widget(Paragraph::new(lines).block(block), area);
+}
 
-    let line1 = Line::from(vec![
+fn build_header_line1(state: &AppState) -> Line<'_> {
+    let (mode_tag, mode_color) = if state.permanent {
+        ("PERMANENT", Color::Red)
+    } else {
+        ("TRASH 7d", Color::Green)
+    };
+    Line::from(vec![
         Span::styled(
             " [Multi] Cleanup ",
             Style::default()
@@ -83,30 +84,28 @@ fn render_header(f: &mut Frame, area: Rect, state: &AppState) {
             mode_tag,
             Style::default().fg(mode_color).add_modifier(Modifier::BOLD),
         ),
-    ]);
+    ])
+}
 
-    let mut line2_spans = vec![Span::raw(format!(
+fn build_header_line2(state: &AppState) -> Line<'static> {
+    let (sel_local, sel_local_b, sel_drive, sel_drive_b) = state.selected_totals();
+    let mut spans = vec![Span::raw(format!(
         " Selected: {sel_local} SSD ({})  ·  {sel_drive} DRV ({})",
         format_bytes(sel_local_b),
         format_bytes(sel_drive_b)
     ))];
     if let Some(warn) = &state.cloud_warning {
-        line2_spans.push(Span::styled(
+        spans.push(Span::styled(
             format!("  │ Cloud: {}", truncate_str(warn, 40)),
             Style::default().fg(Color::Yellow),
         ));
     } else if let Some(msg) = &state.status_msg {
-        line2_spans.push(Span::styled(
+        spans.push(Span::styled(
             format!("  │ {}", truncate_str(msg, 44)),
             Style::default().fg(Color::DarkGray),
         ));
     }
-
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::DarkGray));
-    let widget = Paragraph::new(vec![line1, Line::from(line2_spans)]).block(block);
-    f.render_widget(widget, area);
+    Line::from(spans)
 }
 
 fn render_main_list(f: &mut Frame, area: Rect, state: &AppState) {

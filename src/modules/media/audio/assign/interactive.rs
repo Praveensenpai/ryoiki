@@ -7,17 +7,49 @@ use super::{
 /// Interactive picker: list `[Multi]` files, let the user choose one and a
 /// language (or "none" to delete all multi audio), then execute.
 pub fn interactive_assign() -> Result<()> {
+    let root = get_jellyfin_media_dir();
+    let Some(multi_path) = prompt_multi_file(&root)? else {
+        return Ok(());
+    };
+
+    let multi_name = multi_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_string();
+    let base_key = decisions::decision_key(&multi_name);
+    let parent = multi_path.parent().unwrap_or_else(|| Path::new("."));
+    let langs = collect_language_options(&multi_path, parent, &base_key);
+
+    match prompt_language_choice(&langs)? {
+        LanguageChoice::Cancel => Ok(()),
+        LanguageChoice::DeleteAll => {
+            delete_all_multi(&multi_path, parent, &base_key);
+            Ok(())
+        }
+        LanguageChoice::Language(idx) => {
+            assign_chosen(&multi_path, &langs[idx], parent, &base_key, &multi_name)
+        }
+    }
+}
+
+enum LanguageChoice {
+    Cancel,
+    DeleteAll,
+    Language(usize),
+}
+
+fn prompt_multi_file(root: &Path) -> Result<Option<PathBuf>> {
     use std::io::{self, Write};
 
-    let root = get_jellyfin_media_dir();
-    let multis = collect_multi_files(&root);
+    let multis = collect_multi_files(root);
     if multis.is_empty() {
         println!(
             "  {} No [Multi] files found under {}",
             "•".dimmed(),
             root.display()
         );
-        return Ok(());
+        return Ok(None);
     }
 
     println!();
@@ -31,22 +63,14 @@ pub fn interactive_assign() -> Result<()> {
     let choice = read_usize();
     if choice == 0 || choice > multis.len() {
         println!("  {} Cancelled.", "•".dimmed());
-        return Ok(());
+        return Ok(None);
     }
-    let multi_path = multis[choice - 1]
-        .clone()
-        .canonicalize()
-        .unwrap_or_else(|_| multis[choice - 1].clone());
+    let selected = multis[choice - 1].clone();
+    Ok(Some(selected.canonicalize().unwrap_or(selected)))
+}
 
-    let multi_name = multi_path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("")
-        .to_string();
-    let base_key = decisions::decision_key(&multi_name);
-    let parent = multi_path.parent().unwrap_or_else(|| Path::new("."));
-
-    let langs = collect_language_options(&multi_path, parent, &base_key);
+fn prompt_language_choice(langs: &[String]) -> Result<LanguageChoice> {
+    use std::io::{self, Write};
 
     println!();
     println!("  {} Available audio languages:", "🎚".cyan().bold());
@@ -61,19 +85,16 @@ pub fn interactive_assign() -> Result<()> {
     let choice = read_usize();
     if choice == 0 {
         println!("  {} Cancelled.", "•".dimmed());
-        return Ok(());
+        return Ok(LanguageChoice::Cancel);
     }
-
     if choice == none_idx {
-        delete_all_multi(&multi_path, parent, &base_key);
-        return Ok(());
+        return Ok(LanguageChoice::DeleteAll);
     }
     if choice > langs.len() {
         println!("  {} Invalid choice.", "✖".red().bold());
-        return Ok(());
+        return Ok(LanguageChoice::Cancel);
     }
-    let chosen = langs[choice - 1].clone();
-    assign_chosen(&multi_path, &chosen, parent, &base_key, &multi_name)
+    Ok(LanguageChoice::Language(choice - 1))
 }
 
 fn read_usize() -> usize {

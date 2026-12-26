@@ -28,62 +28,70 @@ fn parse_media_rel_handles_shows_and_anime_movies() {
     );
 }
 
+fn local_show(group: &str, file: &str, size: u64, path: &str) -> RawEntry {
+    RawEntry {
+        origin: Origin::Local,
+        category: MediaCategory::Show,
+        group_title: group.into(),
+        season: Some("Season 01".into()),
+        file_name: file.into(),
+        size_bytes: size,
+        local_path: Some(PathBuf::from(path)),
+        remote_rel: None,
+    }
+}
+
+fn drive_show(group: &str, file: &str, size: u64, rel: &str) -> RawEntry {
+    RawEntry {
+        origin: Origin::Drive,
+        category: MediaCategory::Show,
+        group_title: group.into(),
+        season: Some("Season 01".into()),
+        file_name: file.into(),
+        size_bytes: size,
+        local_path: None,
+        remote_rel: Some(rel.into()),
+    }
+}
+
+fn sample_classification_entries() -> Vec<RawEntry> {
+    vec![
+        local_show(
+            "Special Ops",
+            "Special Ops - S01E01 [Multi] [1080p].mkv",
+            100,
+            "/tmp/s1e1-multi.mkv",
+        ),
+        local_show(
+            "Special Ops",
+            "Special Ops - S01E01 [Hindi] [1080p].mkv",
+            80,
+            "/tmp/s1e1-hi.mkv",
+        ),
+        drive_show(
+            "Special Ops",
+            "Special Ops - S01E02 [Multi] [1080p].mkv",
+            120,
+            "media/shows/Special Ops/Season 01/s1e2-multi.mkv",
+        ),
+        local_show(
+            "Special Ops",
+            "Special Ops - S01E02 [Hindi] [1080p].mkv",
+            90,
+            "/tmp/s1e2-hi.mkv",
+        ),
+        drive_show(
+            "Solo",
+            "Solo - S01E01 [Multi] [1080p].mkv",
+            50,
+            "media/shows/Solo/Season 01/solo.mkv",
+        ),
+    ]
+}
+
 #[test]
 fn build_scan_output_classifies_safe_other_and_missing() {
-    let raw = vec![
-        RawEntry {
-            origin: Origin::Local,
-            category: MediaCategory::Show,
-            group_title: "Special Ops".into(),
-            season: Some("Season 01".into()),
-            file_name: "Special Ops - S01E01 [Multi] [1080p].mkv".into(),
-            size_bytes: 100,
-            local_path: Some(PathBuf::from("/tmp/s1e1-multi.mkv")),
-            remote_rel: None,
-        },
-        RawEntry {
-            origin: Origin::Local,
-            category: MediaCategory::Show,
-            group_title: "Special Ops".into(),
-            season: Some("Season 01".into()),
-            file_name: "Special Ops - S01E01 [Hindi] [1080p].mkv".into(),
-            size_bytes: 80,
-            local_path: Some(PathBuf::from("/tmp/s1e1-hi.mkv")),
-            remote_rel: None,
-        },
-        RawEntry {
-            origin: Origin::Drive,
-            category: MediaCategory::Show,
-            group_title: "Special Ops".into(),
-            season: Some("Season 01".into()),
-            file_name: "Special Ops - S01E02 [Multi] [1080p].mkv".into(),
-            size_bytes: 120,
-            local_path: None,
-            remote_rel: Some("media/shows/Special Ops/Season 01/s1e2-multi.mkv".into()),
-        },
-        RawEntry {
-            origin: Origin::Local,
-            category: MediaCategory::Show,
-            group_title: "Special Ops".into(),
-            season: Some("Season 01".into()),
-            file_name: "Special Ops - S01E02 [Hindi] [1080p].mkv".into(),
-            size_bytes: 90,
-            local_path: Some(PathBuf::from("/tmp/s1e2-hi.mkv")),
-            remote_rel: None,
-        },
-        RawEntry {
-            origin: Origin::Drive,
-            category: MediaCategory::Show,
-            group_title: "Solo".into(),
-            season: Some("Season 01".into()),
-            file_name: "Solo - S01E01 [Multi] [1080p].mkv".into(),
-            size_bytes: 50,
-            local_path: None,
-            remote_rel: Some("media/shows/Solo/Season 01/solo.mkv".into()),
-        },
-    ];
-
-    let out = build_scan_output(raw);
+    let out = build_scan_output(sample_classification_entries());
     assert_eq!(out.groups.len(), 2);
     assert_eq!(out.files.len(), 3);
     let ep1 = out

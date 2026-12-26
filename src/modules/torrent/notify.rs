@@ -90,16 +90,17 @@ fn resolve_torrent_data(
         return None;
     }
 
-    let max_attempts = if event == "started" { 30 } else { 3 };
+    let is_started = event == "started";
+    let max_attempts = if is_started { 30 } else { 3 };
     for _ in 0..max_attempts {
-        if let Ok(torrents) = api::get_torrents(client, url, Some(hash)) {
-            if let Some(t) = torrents.into_iter().next() {
-                if event != "started" || (t.has_metadata && t.total_size > 0) {
-                    return Some(t);
-                }
-            }
+        let ready = api::get_torrents(client, url, Some(hash))
+            .ok()
+            .and_then(|t| t.into_iter().next())
+            .filter(|t| !is_started || (t.has_metadata && t.total_size > 0));
+        if ready.is_some() {
+            return ready;
         }
-        if event != "started" {
+        if !is_started {
             break;
         }
         sleep(Duration::from_secs(2));

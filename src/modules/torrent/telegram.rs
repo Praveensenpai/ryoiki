@@ -7,54 +7,20 @@ use std::process::Command;
 pub use crate::notify::TelegramConfig;
 use crate::runner::Runner;
 
-pub fn prompt_telegram_config(
-    _runner: &mut Runner,
-    non_interactive: bool,
-) -> Result<Option<TelegramConfig>> {
-    if non_interactive {
-        return Ok(TelegramConfig::load().ok());
-    }
-
-    print!("  Configure Telegram bot & alerts? [y/N]: ");
+fn read_prompt(prompt: &str) -> Result<String> {
+    print!("{prompt}");
     io::stdout().flush()?;
-    let mut answer = String::new();
-    io::stdin().read_line(&mut answer)?;
+    let mut input = String::new();
+    io::stdin().read_line(&mut input)?;
+    Ok(input.trim().to_string())
+}
 
-    if !answer.trim().eq_ignore_ascii_case("y") {
-        return Ok(TelegramConfig::load().ok());
-    }
-
-    print!("  Enter Telegram Bot Token: ");
-    io::stdout().flush()?;
-    let mut token = String::new();
-    io::stdin().read_line(&mut token)?;
-    let bot_token = token.trim().to_string();
-
-    print!("  Enter Telegram Chat ID: ");
-    io::stdout().flush()?;
-    let mut chat = String::new();
-    io::stdin().read_line(&mut chat)?;
-    let chat_id = chat.trim().to_string();
-
-    if bot_token.is_empty() || chat_id.is_empty() {
-        println!("  ⚠️ Telegram token or chat ID is empty; skipping.");
-        return Ok(None);
-    }
-
-    print!("  Enter Gemini API Key for AI media classification [skip]: ");
-    io::stdout().flush()?;
-    let mut key_input = String::new();
-    io::stdin().read_line(&mut key_input)?;
-    let gemini_api_key = {
-        let k = key_input.trim();
-        if k.is_empty() {
-            None
-        } else {
-            Some(k.to_string())
-        }
-    };
-
-    let config = TelegramConfig {
+fn default_telegram_config(
+    bot_token: String,
+    chat_id: String,
+    gemini_api_key: Option<String>,
+) -> TelegramConfig {
+    TelegramConfig {
         bot_token,
         chat_id,
         qbittorrent_url: "http://localhost:6881".to_string(),
@@ -73,7 +39,30 @@ pub fn prompt_telegram_config(
         seedr_slow_grace_secs: 300,
         seedr_missing_grace_secs: 3_600,
         seedr_max_torrent_mb: 4_999,
-    };
+    }
+}
+
+pub fn prompt_telegram_config(
+    _runner: &mut Runner,
+    non_interactive: bool,
+) -> Result<Option<TelegramConfig>> {
+    if non_interactive {
+        return Ok(TelegramConfig::load().ok());
+    }
+    if !read_prompt("  Configure Telegram bot & alerts? [y/N]: ")?.eq_ignore_ascii_case("y") {
+        return Ok(TelegramConfig::load().ok());
+    }
+
+    let bot_token = read_prompt("  Enter Telegram Bot Token: ")?;
+    let chat_id = read_prompt("  Enter Telegram Chat ID: ")?;
+    if bot_token.is_empty() || chat_id.is_empty() {
+        println!("  ⚠️ Telegram token or chat ID is empty; skipping.");
+        return Ok(None);
+    }
+
+    let key = read_prompt("  Enter Gemini API Key for AI media classification [skip]: ")?;
+    let gemini_api_key = (!key.is_empty()).then_some(key);
+    let config = default_telegram_config(bot_token, chat_id, gemini_api_key);
 
     let test_msg = format!(
         "{}\n\n{}\n\n{}",

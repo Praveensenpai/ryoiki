@@ -119,70 +119,50 @@ fn show_status() {
     println!("  {}\n", "─".repeat(40).dimmed());
 
     let rclone_ok = Runner::command_exists("rclone");
-    print_status_item(
-        "Rclone Binary",
-        if rclone_ok {
-            "✔ installed"
-        } else {
-            "✖ missing"
-        },
-        rclone_ok,
-    );
+    print_flag("Rclone Binary", rclone_ok, "✔ installed", "✖ missing");
 
     let remote_ok = oauth::is_remote_configured();
-    print_status_item(
+    print_flag(
         "Remote 'gdrive:'",
-        if remote_ok {
-            "✔ configured"
-        } else {
-            "✖ unconfigured"
-        },
         remote_ok,
+        "✔ configured",
+        "✖ unconfigured",
     );
 
-    let auth_ok = if remote_ok {
-        match oauth::probe_remote() {
-            Ok(()) => {
-                print_status_item("Auth / Token", "✔ valid", true);
-                true
-            }
-            Err(err) => {
-                print_status_item("Auth / Token", &format!("✖ {err}"), false);
-                false
-            }
-        }
-    } else {
-        false
-    };
-
+    let auth_ok = remote_ok && check_remote_auth();
     let service_active = service::is_service_active();
-    print_status_item(
+    print_flag(
         "Systemd Service",
-        if service_active {
-            "✔ active (running)"
-        } else {
-            "✖ inactive"
-        },
         service_active,
+        "✔ active (running)",
+        "✖ inactive",
     );
 
     let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-    let mount_point = PathBuf::from(&home).join("gdrive");
-    let is_mounted = service::is_path_mounted(&mount_point);
-    print_status_item(
-        "Mount (~/gdrive)",
-        if is_mounted {
-            "✔ mounted"
-        } else {
-            "✖ not mounted"
-        },
-        is_mounted,
-    );
+    let is_mounted = service::is_path_mounted(&PathBuf::from(&home).join("gdrive"));
+    print_flag("Mount (~/gdrive)", is_mounted, "✔ mounted", "✖ not mounted");
 
     if auth_ok && is_mounted {
         service::print_quota_stats();
     }
     println!();
+}
+
+fn check_remote_auth() -> bool {
+    match oauth::probe_remote() {
+        Ok(()) => {
+            print_status_item("Auth / Token", "✔ valid", true);
+            true
+        }
+        Err(err) => {
+            print_status_item("Auth / Token", &format!("✖ {err}"), false);
+            false
+        }
+    }
+}
+
+fn print_flag(label: &str, ok: bool, ok_text: &str, fail_text: &str) {
+    print_status_item(label, if ok { ok_text } else { fail_text }, ok);
 }
 
 fn print_status_item(label: &str, status: &str, ok: bool) {

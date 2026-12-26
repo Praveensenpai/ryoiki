@@ -1,5 +1,6 @@
 use super::{AppState, MediaFile, MediaItem, TransferDirection};
 use crate::modules::media::disk;
+use crate::modules::media::transfer::MediaSeason;
 use std::path::PathBuf;
 
 pub fn toggle_main_item(state: &mut AppState, real_idx: usize) {
@@ -281,43 +282,54 @@ pub fn collect_transfer_items(state: &AppState) -> Vec<MediaItem> {
     };
 
     for (idx, item) in items.iter().enumerate() {
-        if item.has_seasons() {
-            for season in &item.seasons {
-                if season.is_selected {
-                    result.push(MediaItem {
-                        title: format!("{} - {}", item.title, season.title),
-                        category: item.category,
-                        size_bytes: season.size_bytes,
-                        is_watched: false,
-                        local_path: season.local_path.clone(),
-                        remote_path: season.remote_path.clone(),
-                        seasons: Vec::new(),
-                        files: season.files.clone(),
-                        sync_status: season.sync_status,
-                    });
-                } else {
-                    for file in season.files.iter().filter(|f| f.is_selected) {
-                        result.push(file_item(
-                            item,
-                            season.local_path.as_ref(),
-                            &season.remote_path,
-                            file,
-                        ));
-                    }
-                }
-            }
-        } else if selected_mask.get(idx).copied().unwrap_or(false) {
-            result.push(item.clone());
-        } else {
-            for file in item.files.iter().filter(|f| f.is_selected) {
-                result.push(file_item(
-                    item,
-                    item.local_path.as_ref(),
-                    &item.remote_path,
-                    file,
-                ));
-            }
-        }
+        let selected = selected_mask.get(idx).copied().unwrap_or(false);
+        push_item_transfers(item, selected, &mut result);
     }
     result
+}
+
+fn push_item_transfers(item: &MediaItem, selected: bool, out: &mut Vec<MediaItem>) {
+    if item.has_seasons() {
+        for season in &item.seasons {
+            push_season_transfers(item, season, out);
+        }
+        return;
+    }
+    if selected {
+        out.push(item.clone());
+        return;
+    }
+    for file in item.files.iter().filter(|f| f.is_selected) {
+        out.push(file_item(
+            item,
+            item.local_path.as_ref(),
+            &item.remote_path,
+            file,
+        ));
+    }
+}
+
+fn push_season_transfers(item: &MediaItem, season: &MediaSeason, out: &mut Vec<MediaItem>) {
+    if season.is_selected {
+        out.push(MediaItem {
+            title: format!("{} - {}", item.title, season.title),
+            category: item.category,
+            size_bytes: season.size_bytes,
+            is_watched: false,
+            local_path: season.local_path.clone(),
+            remote_path: season.remote_path.clone(),
+            seasons: Vec::new(),
+            files: season.files.clone(),
+            sync_status: season.sync_status,
+        });
+        return;
+    }
+    for file in season.files.iter().filter(|f| f.is_selected) {
+        out.push(file_item(
+            item,
+            season.local_path.as_ref(),
+            &season.remote_path,
+            file,
+        ));
+    }
 }

@@ -55,24 +55,31 @@ pub fn process_candidates(
         }
     }
 
+    report_prune_outcome(freed, &processed_names, opts.dry_run);
+}
+
+fn report_prune_outcome(freed: u64, processed_names: &[String], dry_run: bool) {
     let freed_str = disk::format_bytes(freed);
-    if freed > 0 {
-        println!(
-            "\n  {} Total space recovered: {}\n",
-            "✔".green().bold(),
-            freed_str.cyan().bold()
-        );
-        if !opts.dry_run && !processed_names.is_empty() {
-            if let Err(e) = crate::modules::jellyfin::api::refresh_library_auto() {
-                eprintln!("  ⚠️ Jellyfin library refresh signal failed: {e}");
-            }
-            send_prune_alert(&processed_names, freed);
+    if freed == 0 {
+        if !dry_run {
+            println!(
+                "\n  {} No space recovered due to archival failure.\n",
+                "✘".red().bold()
+            );
         }
-    } else if !opts.dry_run {
-        println!(
-            "\n  {} No space recovered due to archival failure.\n",
-            "✘".red().bold()
-        );
+        return;
+    }
+
+    println!(
+        "\n  {} Total space recovered: {}\n",
+        "✔".green().bold(),
+        freed_str.cyan().bold()
+    );
+    if !dry_run && !processed_names.is_empty() {
+        if let Err(e) = crate::modules::jellyfin::api::refresh_library_auto() {
+            eprintln!("  ⚠️ Jellyfin library refresh signal failed: {e}");
+        }
+        send_prune_alert(processed_names, freed);
     }
 }
 

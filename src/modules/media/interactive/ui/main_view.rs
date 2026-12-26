@@ -51,40 +51,34 @@ fn render_main_header(f: &mut Frame, area: Rect, state: &AppState) {
 }
 
 fn build_tab_line(state: &AppState) -> Line<'static> {
-    let is_push = state.direction == TransferDirection::Push;
-    let push_style = if is_push {
-        Style::default()
-            .fg(Color::Cyan)
-            .add_modifier(Modifier::BOLD)
+    let dim = Style::default().fg(Color::DarkGray);
+    let bold_cyan = Style::default()
+        .fg(Color::Cyan)
+        .add_modifier(Modifier::BOLD);
+    let bold_green = Style::default()
+        .fg(Color::Green)
+        .add_modifier(Modifier::BOLD);
+    let (push_style, pull_style, push_lbl, pull_lbl) = if state.direction == TransferDirection::Push
+    {
+        (
+            bold_cyan,
+            dim,
+            " ● [Tab] 📤 Push to Cloud ",
+            " ○ [Tab] 📥 Pull from Cloud ",
+        )
     } else {
-        Style::default().fg(Color::DarkGray)
-    };
-    let pull_style = if is_push {
-        Style::default().fg(Color::DarkGray)
-    } else {
-        Style::default()
-            .fg(Color::Green)
-            .add_modifier(Modifier::BOLD)
+        (
+            dim,
+            bold_green,
+            " ○ [Tab] 📤 Push to Cloud ",
+            " ● [Tab] 📥 Pull from Cloud ",
+        )
     };
 
     Line::from(vec![
-        Span::styled(
-            if is_push {
-                " ● [Tab] 📤 Push to Cloud "
-            } else {
-                " ○ [Tab] 📤 Push to Cloud "
-            },
-            push_style,
-        ),
+        Span::styled(push_lbl, push_style),
         Span::raw(" │ "),
-        Span::styled(
-            if is_push {
-                " ○ [Tab] 📥 Pull from Cloud "
-            } else {
-                " ● [Tab] 📥 Pull from Cloud "
-            },
-            pull_style,
-        ),
+        Span::styled(pull_lbl, pull_style),
         Span::raw("   "),
         Span::styled(
             format!(" Filter: [f] {} ", state.filter.label()),
@@ -103,16 +97,19 @@ fn build_storage_line(state: &AppState) -> Line<'static> {
 
     let total_str = disk::format_bytes(disk.total_bytes);
     let free_str = disk::format_bytes(disk.free_bytes);
-    let pct = disk.used_pct;
     let sel_bytes = state.total_selected_bytes();
     let sel_str = disk::format_bytes(sel_bytes);
+    let prefix = Span::styled(
+        format!(
+            " 💾 Local SSD: {free_str} free / {total_str} ({}% used) │ ",
+            disk.used_pct
+        ),
+        Style::default().fg(Color::Cyan),
+    );
 
     match state.direction {
         TransferDirection::Push => Line::from(vec![
-            Span::styled(
-                format!(" 💾 Local SSD: {free_str} free / {total_str} ({pct}% used) │ "),
-                Style::default().fg(Color::Cyan),
-            ),
+            prefix,
             Span::styled(
                 format!("Selected to Offload: {sel_str} (+{sel_str} freed) "),
                 Style::default()
@@ -124,7 +121,6 @@ fn build_storage_line(state: &AppState) -> Line<'static> {
             let needed_bytes = state.total_needed_pull_bytes();
             let needed_str = disk::format_bytes(needed_bytes);
             let rem = disk.free_bytes.saturating_sub(needed_bytes);
-            let rem_str = disk::format_bytes(rem);
             let rem_color = if rem < 10 * 1024 * 1024 * 1024 {
                 Color::Red
             } else {
@@ -136,13 +132,10 @@ fn build_storage_line(state: &AppState) -> Line<'static> {
                 format!("Selected: {sel_str} │ ")
             };
             Line::from(vec![
-                Span::styled(
-                    format!(" 💾 Local SSD: {free_str} free / {total_str} ({pct}% used) │ "),
-                    Style::default().fg(Color::Cyan),
-                ),
+                prefix,
                 Span::styled(dl_info, Style::default().fg(Color::Yellow)),
                 Span::styled(
-                    format!("Remaining Free: {rem_str} "),
+                    format!("Remaining Free: {} ", disk::format_bytes(rem)),
                     Style::default().fg(rem_color).add_modifier(Modifier::BOLD),
                 ),
             ])
@@ -225,17 +218,7 @@ fn build_main_item_line<'a>(
     cursor: bool,
     state: &AppState,
 ) -> Line<'a> {
-    let pointer = if cursor {
-        Span::styled(
-            " ▶ ",
-            Style::default()
-                .fg(Color::Cyan)
-                .add_modifier(Modifier::BOLD),
-        )
-    } else {
-        Span::raw("   ")
-    };
-
+    let pointer = cursor_pointer_span(cursor);
     let check = build_check_span(item, checked);
     let (badge_text, badge_color) = match item.category {
         MediaCategory::Movie => ("[Movie] ", Color::Cyan),
@@ -243,42 +226,21 @@ fn build_main_item_line<'a>(
         MediaCategory::Anime => ("[Anime] ", Color::Magenta),
     };
     let badge = Span::styled(badge_text, Style::default().fg(badge_color));
-
-    let title_style = if cursor {
-        Style::default()
-            .fg(Color::White)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::Gray)
-    };
     let title = Span::styled(
         format!("{:<28} ", truncate_str(&item.title, 28)),
-        title_style,
+        item_title_style(cursor),
     );
-
-    let season_badge = if item.has_seasons() {
-        let sel = item.selected_seasons_count();
-        let total = item.seasons.len();
-        Span::styled(
-            format!("[📁 {sel}/{total} ssn] "),
-            Style::default().fg(Color::LightYellow),
-        )
-    } else {
-        Span::raw("             ")
+    let season_badge = build_season_badge_span(item);
+    let size_bytes = match item.selected_bytes(checked) {
+        0 => item.size_bytes,
+        bytes => bytes,
     };
-
-    let display_bytes = item.selected_bytes(checked);
-    let size_bytes = if display_bytes > 0 {
-        display_bytes
-    } else {
-        item.size_bytes
-    };
-    let size_str = disk::format_bytes(size_bytes);
-    let size = Span::styled(format!("{size_str:<9} "), Style::default().fg(Color::Cyan));
-
+    let size = Span::styled(
+        format!("{:<9} ", disk::format_bytes(size_bytes)),
+        Style::default().fg(Color::Cyan),
+    );
     let sync_badge = build_main_sync_badge(item, state.direction);
     let status = build_status_span(item, state);
-
     Line::from(vec![
         pointer,
         check,
@@ -290,6 +252,42 @@ fn build_main_item_line<'a>(
         Span::raw(" "),
         status,
     ])
+}
+
+fn cursor_pointer_span(cursor: bool) -> Span<'static> {
+    if !cursor {
+        return Span::raw("   ");
+    }
+    Span::styled(
+        " ▶ ",
+        Style::default()
+            .fg(Color::Cyan)
+            .add_modifier(Modifier::BOLD),
+    )
+}
+
+fn item_title_style(cursor: bool) -> Style {
+    if cursor {
+        Style::default()
+            .fg(Color::White)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(Color::Gray)
+    }
+}
+
+fn build_season_badge_span(item: &MediaItem) -> Span<'static> {
+    if !item.has_seasons() {
+        return Span::raw("             ");
+    }
+    Span::styled(
+        format!(
+            "[📁 {}/{} ssn] ",
+            item.selected_seasons_count(),
+            item.seasons.len()
+        ),
+        Style::default().fg(Color::LightYellow),
+    )
 }
 
 fn build_main_sync_badge(item: &MediaItem, dir: TransferDirection) -> Span<'static> {

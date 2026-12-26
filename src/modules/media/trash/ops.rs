@@ -138,27 +138,35 @@ pub fn restore_entry(entry: &TrashEntry) -> Result<()> {
 /// Fails when the payload cannot be removed.
 pub fn purge_entry(entry: &TrashEntry) -> Result<()> {
     match entry.origin {
-        TrashOrigin::Ssd => {
-            if let Some(dir) = entry.trash_path.parent() {
-                if dir.exists() {
-                    fs::remove_dir_all(dir)
-                        .with_context(|| format!("failed to purge {}", dir.display()))?;
-                }
-            } else if entry.trash_path.exists() {
-                fs::remove_file(&entry.trash_path)?;
-            }
-        }
-        TrashOrigin::GDrive => {
-            let status = Command::new("rclone")
-                .args(["purge", &entry.trash_path.to_string_lossy()])
-                .status()
-                .context("failed to run rclone purge")?;
-            if !status.success() {
-                bail!("rclone purge failed for {}", entry.id);
-            }
-        }
+        TrashOrigin::Ssd => purge_ssd_entry(&entry.trash_path)?,
+        TrashOrigin::GDrive => purge_gdrive_entry(entry)?,
     }
     remove_entry(&entry.id)?;
+    Ok(())
+}
+
+fn purge_ssd_entry(trash_path: &Path) -> Result<()> {
+    if let Some(dir) = trash_path.parent() {
+        if dir.exists() {
+            fs::remove_dir_all(dir)
+                .with_context(|| format!("failed to purge {}", dir.display()))?;
+        }
+        return Ok(());
+    }
+    if trash_path.exists() {
+        fs::remove_file(trash_path)?;
+    }
+    Ok(())
+}
+
+fn purge_gdrive_entry(entry: &TrashEntry) -> Result<()> {
+    let status = Command::new("rclone")
+        .args(["purge", &entry.trash_path.to_string_lossy()])
+        .status()
+        .context("failed to run rclone purge")?;
+    if !status.success() {
+        bail!("rclone purge failed for {}", entry.id);
+    }
     Ok(())
 }
 
@@ -186,24 +194,26 @@ pub fn purge_expired() -> Result<usize> {
 
 fn purge_payload(entry: &TrashEntry) -> Result<()> {
     match entry.origin {
-        TrashOrigin::Ssd => {
-            if let Some(dir) = entry.trash_path.parent() {
-                if dir.exists() {
-                    fs::remove_dir_all(dir)?;
-                }
-            }
-            Ok(())
-        }
-        TrashOrigin::GDrive => {
-            let status = Command::new("rclone")
-                .args(["purge", &entry.trash_path.to_string_lossy()])
-                .status()?;
-            if status.success() {
-                Ok(())
-            } else {
-                bail!("rclone purge failed")
-            }
-        }
+        TrashOrigin::Ssd => purge_ssd_dir(&entry.trash_path),
+        TrashOrigin::GDrive => purge_gdrive_raw(&entry.trash_path),
+    }
+}
+
+fn purge_ssd_dir(trash_path: &Path) -> Result<()> {
+    if let Some(dir) = trash_path.parent().filter(|d| d.exists()) {
+        fs::remove_dir_all(dir)?;
+    }
+    Ok(())
+}
+
+fn purge_gdrive_raw(trash_path: &Path) -> Result<()> {
+    let status = Command::new("rclone")
+        .args(["purge", &trash_path.to_string_lossy()])
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        bail!("rclone purge failed")
     }
 }
 

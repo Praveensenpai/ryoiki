@@ -23,6 +23,14 @@ pub struct DeleteReport {
     pub drive_bytes: u64,
 }
 
+struct BatchState<'a> {
+    permanent: bool,
+    total: usize,
+    home: &'a Path,
+    report: DeleteReport,
+    cleared_ids: HashSet<String>,
+}
+
 /// Removes selected `[Multi]` files via 7-day trash (default) or permanent delete.
 pub fn execute_deletions(
     selected: &[&MultiFile],
@@ -30,108 +38,124 @@ pub fn execute_deletions(
     dry_run: bool,
     home: &Path,
 ) -> DeleteReport {
-    let mut report = DeleteReport::default();
-    let mut cleared_ids = HashSet::new();
-    let total = selected.len();
-
     if dry_run {
         print_dry_run(selected, permanent);
-        return report;
+        return DeleteReport::default();
     }
 
-    let drive_permanent: Vec<&MultiFile> = if permanent {
-        selected
+    let mut state = BatchState {
+        permanent,
+        total: selected.len(),
+        home,
+        report: DeleteReport::default(),
+        cleared_ids: HashSet::new(),
+    };
+
+    if permanent {
+        let drive_batch: Vec<&MultiFile> = selected
             .iter()
             .copied()
             .filter(|f| f.origin == Origin::Drive)
-            .collect()
-    } else {
-        Vec::new()
-    };
-
-    if !drive_permanent.is_empty() {
-        run_drive_permanent_batch(&drive_permanent, &mut report);
+            .collect();
+        if !drive_batch.is_empty() {
+            run_drive_permanent_batch(&drive_batch, &mut state.report);
+        }
     }
 
     for (idx, file) in selected.iter().enumerate() {
-        if permanent && file.origin == Origin::Drive {
-            continue;
-        }
-        let step = idx + 1;
-        match remove_one(file, permanent, home) {
-            Ok(()) => {
-                println!(
-                    "  {} [{step}/{total}] {} [{}] {}",
-                    "✔".green().bold(),
-                    if permanent { "Deleted" } else { "Trashed" },
-                    file.origin.badge(),
-                    file.file_name
-                );
-                match file.origin {
-                    Origin::Local => {
-                        report.local_removed += 1;
-                        report.local_bytes = report.local_bytes.saturating_add(file.size_bytes);
-                        cleared_ids.insert(file.id.clone());
-                    }
-                    Origin::Drive => {
-                        report.drive_removed += 1;
-                        report.drive_bytes = report.drive_bytes.saturating_add(file.size_bytes);
-                    }
-                }
-            }
-            Err(err) => {
-                eprintln!(
-                    "  {} [{step}/{total}] Failed [{}] {}: {err}",
-                    "✖".red().bold(),
-                    file.origin.badge(),
-                    file.file_name,
-                    err = err
-                );
-                report.failed += 1;
-            }
+        if !(permanent && file.origin == Origin::Drive) {
+            process_one(&mut state, idx + 1, file);
         }
     }
 
-    if !cleared_ids.is_empty() {
-        clear_decision_multi_paths(&cleared_ids);
-    }
+    finalize_deletions(&state);
+    state.report
+}
 
-    if report.local_removed > 0 {
-        if let Err(err) = crate::modules::jellyfin::api::refresh_library_auto() {
-            eprintln!("  {} Jellyfin refresh skipped: {err}", "⚠".yellow());
-        } else {
-            println!("  {} Triggered Jellyfin library refresh", "✔".green());
+fn process_one(state: &mut BatchState<'_>, step: usize, file: &MultiFile) {
+    let total = state.total;
+    match remove_one(file, state.permanent, state.home) {
+        Ok(()) => record_removal_success(state, step, file),
+        Err(err) => {
+            eprintln!(
+                "  {} [{step}/{total}] Failed [{}] {}: {err}",
+                "✖".red().bold(),
+                file.origin.badge(),
+                file.file_name
+            );
+            state.report.failed += 1;
         }
     }
+}
 
-    report
+fn record_removal_success(state: &mut BatchState<'_>, step: usize, file: &MultiFile) {
+    let verb = if state.permanent {
+        "Deleted"
+    } else {
+        "Trashed"
+    };
+    println!(
+        "  {} [{step}/{}] {verb} [{}] {}",
+        "✔".green().bold(),
+        state.total,
+        file.origin.badge(),
+        file.file_name
+    );
+    match file.origin {
+        Origin::Local => {
+            state.report.local_removed += 1;
+            state.report.local_bytes = state.report.local_bytes.saturating_add(file.size_bytes);
+            state.cleared_ids.insert(file.id.clone());
+        }
+        Origin::Drive => {
+            state.report.drive_removed += 1;
+            state.report.drive_bytes = state.report.drive_bytes.saturating_add(file.size_bytes);
+        }
+    }
+}
+
+fn finalize_deletions(state: &BatchState<'_>) {
+    if !state.cleared_ids.is_empty() {
+        clear_decision_multi_paths(&state.cleared_ids);
+    }
+    if state.report.local_removed == 0 {
+        return;
+    }
+    match crate::modules::jellyfin::api::refresh_library_auto() {
+        Ok(()) => println!("  {} Triggered Jellyfin library refresh", "✔".green()),
+        Err(err) => eprintln!("  {} Jellyfin refresh skipped: {err}", "⚠".yellow()),
+    }
 }
 
 fn remove_one(file: &MultiFile, permanent: bool, home: &Path) -> Result<()> {
     match file.origin {
-        Origin::Local => {
-            let Some(path) = file.local_path.as_deref() else {
-                anyhow::bail!("missing local path");
-            };
-            if permanent {
-                fs::remove_file(path)?;
-                let media_base = home.join("jellyfin/media");
-                if path.starts_with(&media_base) {
-                    crate::modules::media::clean_empty_media_parents(path, &media_base);
-                }
-            } else {
-                trash_local(path, TrashKind::File, &file.file_name, home)?;
-            }
-            Ok(())
-        }
-        Origin::Drive => {
-            let Some(rel) = file.remote_rel.as_deref() else {
-                anyhow::bail!("missing remote path");
-            };
-            trash_remote(rel, TrashKind::File, &file.file_name, file.size_bytes)?;
-            Ok(())
-        }
+        Origin::Local => remove_local(file, permanent, home),
+        Origin::Drive => remove_drive(file),
     }
+}
+
+fn remove_local(file: &MultiFile, permanent: bool, home: &Path) -> Result<()> {
+    let Some(path) = file.local_path.as_deref() else {
+        anyhow::bail!("missing local path");
+    };
+    if !permanent {
+        trash_local(path, TrashKind::File, &file.file_name, home)?;
+        return Ok(());
+    }
+    fs::remove_file(path)?;
+    let media_base = home.join("jellyfin/media");
+    if path.starts_with(&media_base) {
+        crate::modules::media::clean_empty_media_parents(path, &media_base);
+    }
+    Ok(())
+}
+
+fn remove_drive(file: &MultiFile) -> Result<()> {
+    let Some(rel) = file.remote_rel.as_deref() else {
+        anyhow::bail!("missing remote path");
+    };
+    trash_remote(rel, TrashKind::File, &file.file_name, file.size_bytes)?;
+    Ok(())
 }
 
 fn run_drive_permanent_batch(files: &[&MultiFile], report: &mut DeleteReport) {

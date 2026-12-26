@@ -276,63 +276,64 @@ fn handle_seedr_webhook(
 
 fn extract_magnet(body: &str, content_type: &str) -> String {
     if content_type.contains("application/json") {
-        if let Ok(parsed) = serde_json::from_str::<MagnetPayload>(body) {
-            if let Some(m) = parsed
-                .magnet
-                .or(parsed.url)
-                .or(parsed.target)
-                .or(parsed.text)
-            {
-                if !m.trim().is_empty() {
-                    return m.trim().to_string();
-                }
-            }
+        if let Some(m) = extract_json_magnet(body) {
+            return m;
         }
     }
+    extract_form_magnet(body).unwrap_or_else(|| body.trim().to_string())
+}
 
-    // form-encoded: magnet=... or url=... or target=...
+fn extract_json_magnet(body: &str) -> Option<String> {
+    let parsed = serde_json::from_str::<MagnetPayload>(body).ok()?;
+    let m = parsed
+        .magnet
+        .or(parsed.url)
+        .or(parsed.target)
+        .or(parsed.text)?;
+    let trimmed = m.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
+fn extract_form_magnet(body: &str) -> Option<String> {
     for key in ["magnet", "url", "target", "text"] {
-        let prefix = format!("{key}=");
-        if let Some(rest) = body.strip_prefix(&prefix) {
-            let val = rest.split('&').next().unwrap_or(rest);
-            if !val.trim().is_empty() {
-                return url_decode(val.trim());
-            }
-        }
-        // search anywhere in form body
-        for pair in body.split('&') {
-            let mut kv = pair.splitn(2, '=');
-            if kv.next() == Some(key) {
-                if let Some(v) = kv.next() {
-                    if !v.trim().is_empty() {
-                        return url_decode(v.trim());
-                    }
-                }
-            }
+        if let Some(val) = find_form_value(body, key) {
+            return Some(url_decode(val));
         }
     }
+    None
+}
 
-    body.trim().to_string()
+fn find_form_value<'a>(body: &'a str, key: &str) -> Option<&'a str> {
+    body.split('&').find_map(|pair| {
+        let (k, v) = pair.split_once('=')?;
+        let trimmed = v.trim();
+        (k == key && !trimmed.is_empty()).then_some(trimmed)
+    })
 }
 
 fn url_decode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut bytes = s.bytes();
     while let Some(b) = bytes.next() {
-        if b == b'%' {
-            if let (Some(c1), Some(c2)) = (bytes.next(), bytes.next()) {
-                if let Ok(v) = u8::from_str_radix(std::str::from_utf8(&[c1, c2]).unwrap_or(""), 16)
-                {
-                    out.push(v as char);
-                }
-            }
-        } else if b == b'+' {
-            out.push(' ');
-        } else {
-            out.push(b as char);
+        if let Some(ch) = decode_url_char(b, &mut bytes) {
+            out.push(ch);
         }
     }
     out
+}
+
+fn decode_url_char(b: u8, bytes: &mut std::str::Bytes<'_>) -> Option<char> {
+    match b {
+        b'%' => decode_percent_byte(bytes),
+        b'+' => Some(' '),
+        _ => Some(b as char),
+    }
+}
+
+fn decode_percent_byte(bytes: &mut std::str::Bytes<'_>) -> Option<char> {
+    let pair = [bytes.next()?, bytes.next()?];
+    let hex = std::str::from_utf8(&pair).ok()?;
+    u8::from_str_radix(hex, 16).ok().map(char::from)
 }
 
 fn handle_magnet_post(

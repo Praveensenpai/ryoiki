@@ -154,17 +154,21 @@ fn scan_rclone_libraries() -> RemoteScan {
     let mut warning = None;
 
     for (_, remote_sub, cat) in TARGETS {
-        match rclone::list_remote_items(remote_sub, cat) {
-            Ok(mut found) => items.append(&mut found),
-            Err(raw) if is_missing_dir(&raw) => {}
-            Err(raw) => {
-                if warning.is_none() {
-                    warning = Some(describe_error(&raw));
-                }
-                if is_fatal_cloud_error(&raw) {
-                    break;
-                }
+        let err = match rclone::list_remote_items(remote_sub, cat) {
+            Ok(mut found) => {
+                items.append(&mut found);
+                continue;
             }
+            Err(raw) => raw,
+        };
+        if is_missing_dir(&err) {
+            continue;
+        }
+        if warning.is_none() {
+            warning = Some(describe_error(&err));
+        }
+        if is_fatal_cloud_error(&err) {
+            break;
         }
     }
 

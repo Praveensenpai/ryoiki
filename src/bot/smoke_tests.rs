@@ -10,6 +10,7 @@ use super::ui::{
     render_docker_view, render_maintenance_view, render_poweroff_confirm, render_reboot_confirm,
     render_services_view, render_storage_view, render_system_view,
 };
+use crate::modules::torrent::{api, queue, report, seedr, seedr_retry, seedr_tasks};
 use crate::notify::config::TelegramConfig;
 
 fn dummy_config() -> TelegramConfig {
@@ -197,6 +198,39 @@ fn test_seedr_cmd_routes_magnets_to_queue() {
     assert!(seedr_magnet_target("https://example.com/file.torrent").is_none());
 }
 
+fn verify_torrent_page(
+    client: &reqwest::blocking::Client,
+    qb_url: &str,
+    page_pair: (usize, usize),
+    non_empty: bool,
+) {
+    let (page, pages) = page_pair;
+    let (text, kb) = render_torrent_report(client, qb_url, page)
+        .unwrap_or_else(|e| panic!("render must succeed against live qBittorrent: {e}"));
+    let keyboard_json =
+        serde_json::to_string(&kb).unwrap_or_else(|e| panic!("keyboard must serialize: {e}"));
+    eprintln!(
+        "\n===== /torrents PAGE {page}/{pages} =====\n{text}\n----- keyboard -----\n{keyboard_json}"
+    );
+    assert!(
+        !text.contains("more torrents"),
+        "overflow text must be gone"
+    );
+    if non_empty {
+        assert!(
+            text.contains(&format!("</code>{page}/{pages} • ")),
+            "PAGE row must show the current page"
+        );
+    }
+    assert!(
+        kb.inline_keyboard
+            .iter()
+            .flatten()
+            .all(|b| b.callback_data.as_ref().is_some_and(|d| d.len() <= 64)),
+        "callback data must fit Telegram's 64-byte limit"
+    );
+}
+
 /// Live end-to-end render of `/torrents` against the running qBittorrent
 /// instance. Prints the exact Telegram message body and inline keyboard JSON
 /// for every reachable page so pagination can be inspected with real data.
@@ -207,49 +241,25 @@ fn test_live_torrent_pagination_render() {
         return;
     };
     let client = reqwest::blocking::Client::new();
-    let torrents =
-        match crate::modules::torrent::api::get_torrents(&client, &cfg.qbittorrent_url, None) {
-            Ok(t) => t,
-            Err(e) => {
-                eprintln!("SKIP: qBittorrent unreachable: {e}");
-                return;
-            }
-        };
+    let torrents = match api::get_torrents(&client, &cfg.qbittorrent_url, None) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("SKIP: qBittorrent unreachable: {e}");
+            return;
+        }
+    };
 
-    let pages = crate::modules::torrent::report::torrent_page_count(torrents.len());
+    let pages = report::torrent_page_count(torrents.len());
     eprintln!("LIVE torrents={} pages={pages}", torrents.len());
     assert!(pages >= 1, "at least one page must exist");
 
     for page in 1..=pages {
-        let (text, kb) = match render_torrent_report(&client, &cfg.qbittorrent_url, page) {
-            Ok(rendered) => rendered,
-            Err(e) => panic!("render must succeed against live qBittorrent: {e}"),
-        };
-        let keyboard_json = match serde_json::to_string(&kb) {
-            Ok(json) => json,
-            Err(e) => panic!("keyboard must serialize: {e}"),
-        };
-
-        eprintln!("\n===== /torrents PAGE {page}/{pages} =====\n{text}\n----- keyboard -----\n{keyboard_json}");
-
-        assert!(
-            !text.contains("more torrents"),
-            "overflow text must be gone"
+        verify_torrent_page(
+            &client,
+            &cfg.qbittorrent_url,
+            (page, pages),
+            !torrents.is_empty(),
         );
-        if !torrents.is_empty() {
-            assert!(
-                text.contains(&format!("</code>{page}/{pages} • ")),
-                "PAGE row must show the current page"
-            );
-        }
-        for row in &kb.inline_keyboard {
-            for btn in row {
-                assert!(
-                    btn.callback_data.as_ref().is_some_and(|d| d.len() <= 64),
-                    "callback data must fit Telegram's 64-byte limit"
-                );
-            }
-        }
     }
 
     // Out-of-range page clamps to the last page.
@@ -257,11 +267,40 @@ fn test_live_torrent_pagination_render() {
         eprintln!("SKIP clamp assertion: no torrents on the live qBittorrent");
         return;
     }
-    let clamped = match render_torrent_report(&client, &cfg.qbittorrent_url, pages + 50) {
-        Ok((text, _)) => text,
-        Err(e) => panic!("clamped render must succeed: {e}"),
-    };
+    let clamped = render_torrent_report(&client, &cfg.qbittorrent_url, pages + 50)
+        .unwrap_or_else(|e| panic!("clamped render must succeed: {e}"))
+        .0;
     assert!(clamped.contains(&format!("</code>{pages}/{pages} • ")));
+}
+
+fn fetch_live_seedr_state() -> (
+    bool,
+    std::collections::HashSet<String>,
+    std::collections::HashSet<String>,
+) {
+    let live = seedr_tasks::fetch_live_list();
+    let cloud_names = live
+        .as_ref()
+        .map(|list| {
+            list.torrents
+                .iter()
+                .map(|t| seedr_tasks::base_key(&t.name))
+                .chain(list.folders.iter().map(|f| seedr_tasks::base_key(&f.name)))
+                .chain(list.files.iter().map(|f| seedr_tasks::base_key(&f.name)))
+                .collect()
+        })
+        .unwrap_or_default();
+    let queued = queue::load();
+    let queued_hashes = queued.entries.into_iter().map(|e| e.hash).collect();
+    (live.is_some(), cloud_names, queued_hashes)
+}
+
+fn format_sweep_line(is_available: bool) -> &'static str {
+    if is_available {
+        "  sweep would run: Seedr account reachable"
+    } else {
+        "  sweep would pause: Seedr quota unavailable"
+    }
 }
 
 /// Live read-only inspection of the hourly Seedr retry decision. Uses the real
@@ -273,73 +312,39 @@ fn test_live_hourly_seedr_candidate() {
         return;
     };
     let client = reqwest::blocking::Client::new();
-    let torrents =
-        match crate::modules::torrent::api::get_torrents(&client, &cfg.qbittorrent_url, None) {
-            Ok(t) => t,
-            Err(e) => {
-                eprintln!("SKIP: qBittorrent unreachable: {e}");
-                return;
-            }
-        };
+    let torrents = match api::get_torrents(&client, &cfg.qbittorrent_url, None) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("SKIP: qBittorrent unreachable: {e}");
+            return;
+        }
+    };
 
-    let live = crate::modules::torrent::seedr_tasks::fetch_live_list();
-    let cloud_names: std::collections::HashSet<String> = live
-        .as_ref()
-        .map(|list| {
-            use crate::modules::torrent::seedr_tasks::base_key;
-            list.torrents
-                .iter()
-                .map(|t| base_key(&t.name))
-                .chain(list.folders.iter().map(|f| base_key(&f.name)))
-                .chain(list.files.iter().map(|f| base_key(&f.name)))
-                .collect()
-        })
-        .unwrap_or_default();
-    let queued = crate::modules::torrent::queue::load();
-    let queued_hashes: std::collections::HashSet<String> =
-        queued.entries.iter().map(|e| e.hash.clone()).collect();
-
+    let (has_live, cloud_names, queued_hashes) = fetch_live_seedr_state();
     let max_bytes = cfg.seedr_max_torrent_mb.saturating_mul(1_048_576);
-    let picked = crate::modules::torrent::seedr_retry::pick_candidate(
-        &torrents,
-        max_bytes,
-        &cloud_names,
-        &queued_hashes,
-    );
-    let available = crate::modules::torrent::seedr_tasks::seedr_available_bytes();
-
+    let picked = seedr_retry::pick_candidate(&torrents, max_bytes, &cloud_names, &queued_hashes);
+    let available = seedr_tasks::seedr_available_bytes();
     eprintln!(
-        "\nLIVE hourly retry: qb_torrents={} seedr_list={} free={:?} ceiling={}MB",
+        "\nLIVE hourly retry: qb_torrents={} seedr_list={has_live} free={:?} ceiling={}MB",
         torrents.len(),
-        live.is_some(),
         available.map(|b| b / 1_048_576),
         cfg.seedr_max_torrent_mb
     );
     match picked {
-        Some(t) => eprintln!(
-            "  candidate: {} · {} MB · {} · metadata={}",
-            t.name,
-            t.total_size / 1_048_576,
-            t.state,
-            t.has_metadata
-        ),
+        Some(t) => {
+            eprintln!(
+                "  candidate: {} · {} MB · {} · metadata={}",
+                t.name,
+                t.total_size / 1_048_576,
+                t.state,
+                t.has_metadata
+            );
+            assert!(t.has_metadata && t.total_size > 0 && !t.is_completed());
+            assert!(u64::try_from(t.total_size).is_ok_and(|s| s <= max_bytes));
+        }
         None => eprintln!("  candidate: none (all skipped)"),
     }
-    eprintln!(
-        "  sweep would {}: {}",
-        if available.is_some() { "run" } else { "pause" },
-        if available.is_some() {
-            "Seedr account reachable"
-        } else {
-            "Seedr quota unavailable"
-        }
-    );
-
-    if let Some(t) = picked {
-        assert!(t.has_metadata && t.total_size > 0);
-        assert!(!t.is_completed());
-        assert!(u64::try_from(t.total_size).is_ok_and(|s| s <= max_bytes));
-    }
+    eprintln!("{}", format_sweep_line(available.is_some()));
     assert_eq!(cfg.seedr_max_torrent_mb, 4_999);
 }
 
@@ -352,8 +357,8 @@ fn test_live_real_magnet_size_gate() {
         "&dn=www.1TamilMV.style%20-%20Sarala%20Subbarao%20%282026%29%20Kannada%20WEB-DL",
         "&xl=3391383552",
     );
-    let hash = crate::modules::torrent::seedr::extract_btih_hash(magnet);
-    let size = crate::modules::torrent::seedr::extract_magnet_size(magnet);
+    let hash = seedr::extract_btih_hash(magnet);
+    let size = seedr::extract_magnet_size(magnet);
     assert_eq!(
         hash.as_deref(),
         Some("5d664cf513399dc489528368cad99d0acb07fae3")

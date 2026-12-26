@@ -91,20 +91,7 @@ fn test_restore_from_cloud_dual_versions() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn test_dedup_full_lifecycle_three_examples() -> Result<()> {
-    let _guard = ENV_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let tmp = std::env::temp_dir().join(format!("ryoiki_lifecycle_{}", std::process::id()));
-    // Sandbox persisted history so this test never writes to the real profile.
-    std::env::set_var("RYOIKI_DATA_DIR", tmp.join("data"));
-
-    let diff_magnet =
-        "magnet:?xt=urn:btih:9999999999999999999999999999999999999999&dn=Frieren+1080p+HighBitrate.mkv";
-    let res = check_already_available(diff_magnet);
-    assert!(matches!(res, Availability::NotAvailable { .. }));
-
+fn seed_frieren_history(tmp: &Path) -> Result<(PathBuf, PathBuf, String)> {
     let local_dir = tmp.join("jellyfin/media/anime/Frieren/Season 01");
     let _ = fs::create_dir_all(&local_dir);
     let orig_file = local_dir.join("Frieren - S01E01 [1080p].mkv");
@@ -120,43 +107,69 @@ fn test_dedup_full_lifecycle_three_examples() -> Result<()> {
         crate::modules::media::heuristic::classify_media_heuristic("Frieren - S01E01 [1080p].mkv");
     let known_hash = "8888888888888888888888888888888888888888";
     crate::modules::torrent::history::record_download_history(Some(known_hash), &info, tracked)?;
+    let magnet = format!("magnet:?xt=urn:btih:{known_hash}&dn=Frieren+S01E01.mkv");
+    Ok((orig_file, multi_file, magnet))
+}
 
-    let known_magnet = format!("magnet:?xt=urn:btih:{known_hash}&dn=Frieren+S01E01.mkv");
-    let res_local = check_already_available(&known_magnet);
-    match res_local {
-        Availability::Local { paths, title } => {
-            assert_eq!(title, "Frieren");
-            assert_eq!(paths.len(), 2);
-            assert!(paths.contains(&orig_file));
-            assert!(paths.contains(&multi_file));
-        }
-        _ => panic!("Expected Availability::Local, got {res_local:?}"),
-    }
-
-    // --- Partial availability: only the original is local; the multi variant
-    // lives in Drive. check_already_available must restore it.
-    let _ = fs::remove_file(&multi_file);
+fn assert_partial_drive_restore(
+    tmp: &Path,
+    orig_file: &Path,
+    multi_file: &Path,
+    known_magnet: &str,
+) -> Result<()> {
+    let _ = fs::remove_file(multi_file);
     assert!(orig_file.exists() && !multi_file.exists());
 
     let gdrive_base = tmp.join("gdrive");
     std::env::set_var("RYOIKI_GDRIVE_DIR", &gdrive_base);
     let gdrive_dir = gdrive_base.join("media/anime/Frieren/Season 01");
     let _ = fs::create_dir_all(&gdrive_dir);
-    let gdrive_multi = gdrive_dir.join("Frieren - S01E01 [1080p] [Multi].mkv");
-    fs::write(&gdrive_multi, "cloud_multi_video")?;
+    fs::write(
+        gdrive_dir.join("Frieren - S01E01 [1080p] [Multi].mkv"),
+        "cloud_multi_video",
+    )?;
 
-    let res_partial = check_already_available(&known_magnet);
-    match res_partial {
+    match check_already_available(known_magnet) {
         Availability::Local { paths, .. } => {
-            assert!(paths.contains(&orig_file), "local variant kept");
+            assert!(paths.iter().any(|p| p == orig_file), "local variant kept");
             assert!(
                 multi_file.exists(),
                 "missing variant must be restored from Drive"
             );
-            assert_eq!(fs::read_to_string(&multi_file)?, "cloud_multi_video");
+            assert_eq!(fs::read_to_string(multi_file)?, "cloud_multi_video");
         }
-        _ => panic!("Expected Local with restored multi, got {res_partial:?}"),
+        other => panic!("Expected Local with restored multi, got {other:?}"),
     }
+    Ok(())
+}
+
+#[test]
+fn test_dedup_full_lifecycle_three_examples() -> Result<()> {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let tmp = std::env::temp_dir().join(format!("ryoiki_lifecycle_{}", std::process::id()));
+    std::env::set_var("RYOIKI_DATA_DIR", tmp.join("data"));
+
+    let diff_magnet =
+        "magnet:?xt=urn:btih:9999999999999999999999999999999999999999&dn=Frieren+1080p+HighBitrate.mkv";
+    assert!(matches!(
+        check_already_available(diff_magnet),
+        Availability::NotAvailable { .. }
+    ));
+
+    let (orig_file, multi_file, known_magnet) = seed_frieren_history(&tmp)?;
+    match check_already_available(&known_magnet) {
+        Availability::Local { paths, title } => {
+            assert_eq!(title, "Frieren");
+            assert_eq!(paths.len(), 2);
+            assert!(paths.contains(&orig_file));
+            assert!(paths.contains(&multi_file));
+        }
+        other => panic!("Expected Availability::Local, got {other:?}"),
+    }
+
+    assert_partial_drive_restore(&tmp, &orig_file, &multi_file, &known_magnet)?;
 
     std::env::remove_var("RYOIKI_GDRIVE_DIR");
     std::env::remove_var("RYOIKI_DATA_DIR");

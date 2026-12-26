@@ -18,30 +18,36 @@ use modules::{execute_module, get_available_modules};
 use runner::Runner;
 use std::io::IsTerminal;
 
-// reason: CLI flag structure defined by clap command line interface
-#[allow(clippy::struct_excessive_bools)]
+#[derive(clap::Args)]
+struct ModeFlags {
+    /// Install all modules without interactive prompt
+    #[arg(short = 'a', long = "all", global = true)]
+    all: bool,
+    /// Non-interactive mode (use defaults for all prompts)
+    #[arg(short = 'y', long = "yes", global = true)]
+    yes: bool,
+}
+
+#[derive(clap::Args)]
+struct OutputFlags {
+    /// Simulate execution without running commands
+    #[arg(long = "dry-run", global = true)]
+    dry_run: bool,
+    /// Stream verbose command outputs directly to terminal
+    #[arg(short = 'v', long = "verbose", global = true)]
+    verbose: bool,
+}
+
 #[derive(Parser)]
 #[command(name = "ryoiki")]
 #[command(author = "Praveensenpai <pvnt20@gmail.com>")]
 #[command(version)]
 #[command(about = "Aesthetic, zero-clutter Ubuntu server provisioning orchestrator", long_about = None)]
 struct Cli {
-    /// Install all modules without interactive prompt
-    #[arg(short = 'a', long = "all", global = true)]
-    all: bool,
-
-    /// Non-interactive mode (use defaults for all prompts)
-    #[arg(short = 'y', long = "yes", global = true)]
-    yes: bool,
-
-    /// Simulate execution without running commands
-    #[arg(long = "dry-run", global = true)]
-    dry_run: bool,
-
-    /// Stream verbose command outputs directly to terminal
-    #[arg(short = 'v', long = "verbose", global = true)]
-    verbose: bool,
-
+    #[command(flatten)]
+    mode: ModeFlags,
+    #[command(flatten)]
+    output: OutputFlags,
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -159,33 +165,33 @@ fn main() -> Result<()> {
         _ => {}
     }
 
-    let mut runner = Runner::new(cli.dry_run, cli.verbose)?;
+    let mut runner = Runner::new(cli.output.dry_run, cli.output.verbose)?;
     if !matches!(cli.command.as_ref(), Some(Commands::Notify(..))) {
         print_banner();
     }
 
     if let Some(cmd) = cli.command {
-        return handle_subcommand(cmd, &mut runner, cli.yes);
+        return handle_subcommand(cmd, &mut runner, cli.mode.yes);
     }
     Ok(())
 }
 
 fn launch_or_provision(cli: &Cli, start: Option<tui::Tab>, tui_only: bool) -> Result<()> {
     let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
-    if interactive && !cli.all && !cli.yes {
+    if interactive && !cli.mode.all && !cli.mode.yes {
         return tui::run(tui::RunOptions {
-            dry_run: cli.dry_run,
-            verbose: cli.verbose,
+            dry_run: cli.output.dry_run,
+            verbose: cli.output.verbose,
             start,
         });
     }
-    if tui_only || (!cli.all && !cli.yes) {
+    if tui_only || (!cli.mode.all && !cli.mode.yes) {
         tui::print_plain();
         return Ok(());
     }
-    let mut runner = Runner::new(cli.dry_run, cli.verbose)?;
+    let mut runner = Runner::new(cli.output.dry_run, cli.output.verbose)?;
     print_banner();
-    run_all_modules(&mut runner, cli.all, cli.yes)
+    run_all_modules(&mut runner, cli.mode.all, cli.mode.yes)
 }
 
 fn print_dependency_notes(chosen: &[String], resolved: &[String]) {

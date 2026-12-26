@@ -79,21 +79,9 @@ pub struct OrganizeResult {
 
 /// Runs the interactive media manager TUI to push or pull media between SSD and Google Drive.
 pub fn handle_media_cli(action: Option<&str>) -> anyhow::Result<()> {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-    let home_path = Path::new(&home);
-
     if action == Some("assign") {
-        return crate::modules::media::audio::handle_cli(
-            crate::modules::media::audio::AudioSubcommand::Assign {
-                path: None,
-                language: None,
-                keep_multi: false,
-                keep_siblings: false,
-                dry_run: false,
-            },
-        );
+        return run_assign_subcommand();
     }
-
     if !std::io::stdin().is_terminal() {
         println!(
             "\n  {} Interactive media manager requires an interactive terminal (TTY).\n",
@@ -102,37 +90,15 @@ pub fn handle_media_cli(action: Option<&str>) -> anyhow::Result<()> {
         return Ok(());
     }
 
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
+    let home_path = Path::new(&home);
     let default_dir = match action {
         Some("pull") => transfer::TransferDirection::Pull,
         _ => transfer::TransferDirection::Push,
     };
 
-    println!(
-        "\n  {} Scanning local and cloud media libraries...",
-        "▶".cyan().bold()
-    );
-    let scan = transfer::scan_libraries(home_path);
-    if let Some(warning) = &scan.cloud_warning {
-        println!("  {} {}\n", "⚠".yellow().bold(), warning.yellow());
-    }
-
-    let media_base = home_path.join("jellyfin/media");
-    let check_path = if media_base.exists() {
-        &media_base
-    } else {
-        home_path
-    };
-    let local_disk = disk::get_disk_usage(check_path).ok();
-
-    let res = interactive::run_interactive_tui(interactive::MediaManagerInput {
-        local_items: scan.local,
-        remote_items: scan.remote,
-        direction: default_dir,
-        local_disk,
-        home_path: home_path.to_path_buf(),
-        cloud_warning: scan.cloud_warning,
-    })?;
-    let Some((dir, selected)) = res else {
+    let input = build_media_manager_input(home_path, default_dir);
+    let Some((dir, selected)) = interactive::run_interactive_tui(input)? else {
         println!("\n  {} Transfer cancelled.\n", "•".dimmed());
         return Ok(());
     };
@@ -148,6 +114,45 @@ pub fn handle_media_cli(action: Option<&str>) -> anyhow::Result<()> {
         println!("\n  {} Transfer cancelled by user.\n", "•".dimmed());
     }
     Ok(())
+}
+
+fn run_assign_subcommand() -> anyhow::Result<()> {
+    audio::handle_cli(audio::AudioSubcommand::Assign {
+        path: None,
+        language: None,
+        keep_multi: false,
+        keep_siblings: false,
+        dry_run: false,
+    })
+}
+
+fn build_media_manager_input(
+    home_path: &Path,
+    direction: transfer::TransferDirection,
+) -> interactive::MediaManagerInput {
+    println!(
+        "\n  {} Scanning local and cloud media libraries...",
+        "▶".cyan().bold()
+    );
+    let scan = transfer::scan_libraries(home_path);
+    if let Some(warning) = &scan.cloud_warning {
+        println!("  {} {}\n", "⚠".yellow().bold(), warning.yellow());
+    }
+    let media_base = home_path.join("jellyfin/media");
+    let check_path = if media_base.exists() {
+        &media_base
+    } else {
+        home_path
+    };
+    let local_disk = disk::get_disk_usage(check_path).ok();
+    interactive::MediaManagerInput {
+        local_items: scan.local,
+        remote_items: scan.remote,
+        direction,
+        local_disk,
+        home_path: home_path.to_path_buf(),
+        cloud_warning: scan.cloud_warning,
+    }
 }
 
 /// Hidden marker placed in empty Jellyfin library roots so Jellyfin scans them instead
