@@ -1279,7 +1279,11 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn get_or_scan_seasons (& mut self , dir_path : & Path , remote_base : & str , is_local : bool , cat : MediaCategory , show_title : & str ,) -> Vec < MediaSeason >
   ```
 
-### `src/modules/media/transfer/cloud.rs` (Role: general, Lines: 265)
+### `src/modules/media/transfer/cloud/rclone.rs` (Role: general, Lines: 231)
+- **Responsibility**: Core general logic in src/modules/media/transfer/cloud/rclone.rs
+- **Imports**: use std :: collections :: BTreeMap , use std :: process :: Command , use serde :: Deserialize , use super :: super :: { MediaCategory , MediaFile , MediaItem , MediaSeason , SyncStatus } 
+
+### `src/modules/media/transfer/cloud.rs` (Role: general, Lines: 226)
 - **Responsibility**: Core general logic in src/modules/media/transfer/cloud.rs
 - **Imports**: use std :: collections :: HashSet , use std :: fs , use std :: path :: Path , use std :: process :: Command , use super :: cache :: MediaScanCache , use super :: { MediaCategory , MediaItem , SyncStatus } , use crate :: modules :: rclone :: describe_error 
 - **Types & Enums**:
@@ -2372,9 +2376,10 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 3. **Persistence / I/O**: Domain logic calls infra for disk/terminal I/O.
 4. **Exit**: Graceful termination with standard exit codes.
 
-## 5. Verification Commands
+## 5. Build, Test & Lint Gates (Not Runtime Verification)
 ```bash
 cargo build --release --target x86_64-unknown-linux-gnu
 cargo test --all-targets
 cargo clippy --all-targets -- -D warnings && cargo fmt --check
+# Gates only; verify changed behavior by running the app/binary/UI.
 ```

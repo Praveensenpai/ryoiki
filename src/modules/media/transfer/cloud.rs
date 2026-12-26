@@ -14,6 +14,8 @@ use super::cache::MediaScanCache;
 use super::{MediaCategory, MediaItem, SyncStatus};
 use crate::modules::rclone::describe_error;
 
+mod rclone;
+
 /// One remote library scan with an optional cloud access warning.
 #[derive(Debug, Default)]
 pub struct RemoteScan {
@@ -152,8 +154,8 @@ fn scan_rclone_libraries() -> RemoteScan {
     let mut warning = None;
 
     for (_, remote_sub, cat) in TARGETS {
-        match list_remote_dirs(remote_sub) {
-            Ok(names) => append_remote_items(remote_sub, cat, &names, &mut items),
+        match rclone::list_remote_items(remote_sub, cat) {
+            Ok(mut found) => items.append(&mut found),
             Err(raw) if is_missing_dir(&raw) => {}
             Err(raw) => {
                 if warning.is_none() {
@@ -167,47 +169,6 @@ fn scan_rclone_libraries() -> RemoteScan {
     }
 
     RemoteScan { items, warning }
-}
-
-fn list_remote_dirs(remote_dir: &str) -> Result<Vec<String>, String> {
-    let out = Command::new("rclone")
-        .args(["lsf", "--dirs-only", &format!("gdrive:{remote_dir}")])
-        .output()
-        .map_err(|err| format!("rclone not available: {err}"))?;
-
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
-    }
-
-    Ok(String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .map(|line| line.trim().trim_end_matches('/').to_string())
-        .filter(|name| !name.is_empty())
-        .collect())
-}
-
-fn append_remote_items(
-    remote_dir: &str,
-    cat: MediaCategory,
-    names: &[String],
-    items: &mut Vec<MediaItem>,
-) {
-    for name in names {
-        if remote_dir.ends_with("anime") && matches!(name.as_str(), "movie" | "movies") {
-            continue;
-        }
-        items.push(MediaItem {
-            title: name.clone(),
-            category: cat,
-            size_bytes: 0,
-            is_watched: false,
-            local_path: None,
-            remote_path: format!("{remote_dir}/{name}"),
-            seasons: Vec::new(),
-            files: Vec::new(),
-            sync_status: SyncStatus::default(),
-        });
-    }
 }
 
 /// A missing category directory is a valid empty cloud library, not an error.
