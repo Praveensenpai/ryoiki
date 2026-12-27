@@ -51,6 +51,15 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn handle_cli (action : & str) -> Result < () >
   ```
 
+### `src/auto_update.rs` (Role: general, Lines: 247)
+- **Responsibility**: Core general logic in src/auto_update.rs
+- **Imports**: use std :: env , use std :: fs , use std :: io :: { self , IsTerminal } , use std :: path :: { Path , PathBuf } , use std :: process :: Command , use std :: sync :: mpsc :: { self , Receiver } , use std :: thread , use std :: time :: { SystemTime , UNIX_EPOCH } 
+- **Public Functions & Signatures**:
+  ```rust
+  fn spawn_background_check () -> Option < Receiver < String > >
+  fn report_if_ready (rx : Option < Receiver < String > >)
+  ```
+
 ### `src/bot/access.rs` (Role: general, Lines: 216)
 - **Responsibility**: Core general logic in src/bot/access.rs
 - **Imports**: use anyhow :: { Context , Result } , use serde :: { Deserialize , Serialize } , use std :: collections :: BTreeSet , use std :: fs , use std :: path :: { Path , PathBuf } , use std :: sync :: { Arc , Mutex } 
@@ -400,9 +409,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn deploy_dotfiles (home : & str) -> Result < () >
   ```
 
-### `src/main.rs` (Role: general, Lines: 395)
+### `src/main.rs` (Role: general, Lines: 321)
 - **Responsibility**: Core general logic in src/main.rs
-- **Imports**: use anyhow :: Result , use clap :: { Parser , Subcommand } , use colored :: Colorize , use modules :: { execute_module , get_available_modules } , use runner :: Runner , use std :: io :: IsTerminal 
+- **Imports**: use anyhow :: Result , use clap :: { Parser , Subcommand } , use colored :: Colorize , use runner :: Runner , use std :: io :: IsTerminal 
 
 ### `src/modules/cli_tools.rs` (Role: cli, Lines: 52)
 - **Responsibility**: Core cli logic in src/modules/cli_tools.rs
@@ -1975,6 +1984,15 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Public Functions & Signatures**:
   ```rust
   fn handle_cli (cmd : NotifySubcommand) -> Result < () >
+  ```
+
+### `src/orchestrate.rs` (Role: general, Lines: 95)
+- **Responsibility**: Core general logic in src/orchestrate.rs
+- **Imports**: use crate :: modules :: { self , execute_module , get_available_modules } , use crate :: runner :: { self , Runner } , use crate :: { state , summary } , use anyhow :: Result , use colored :: Colorize , use std :: io :: IsTerminal 
+- **Public Functions & Signatures**:
+  ```rust
+  fn run_selected (selected : & [String] , runner : & mut Runner , yes : bool) -> Result < () >
+  fn run_all_modules (runner : & mut Runner , all : bool , yes : bool) -> Result < () >
   ```
 
 ### `src/runner.rs` (Role: general, Lines: 262)
