@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🌸 領域 (Ryoiki)
+# 領域 (Ryoiki)
 
 > **Aesthetic Ubuntu server control center: provision, tune battery health, inspect services, and orchestrate torrents & media from one terminal.**
 
@@ -13,7 +13,7 @@
 
 <br>
 
-[⚡ Quickstart](#-quickstart) • [✨ Features](#-features) • [🔄 Architecture](#-architecture--workflow) • [🧩 Modules](#-provisioning-modules) • [⌨️ Keybindings](#%EF%B8%8F-control-center-keybindings) • [💻 CLI Usage](#%EF%B8%8F-cli-usage--commands) • [⚙️ Configuration](#%EF%B8%8F-configuration)
+[Quickstart](#-quickstart) • [Features](#-features) • [Architecture](#-architecture--workflow) • [Modules](#-provisioning-modules) • [Keybindings](#%EF%B8%8F-control-center-keybindings) • [CLI Usage](#%EF%B8%8F-cli-usage--commands) • [Configuration](#%EF%B8%8F-configuration)
 
 <br>
 
@@ -42,12 +42,12 @@
 
 ---
 
-## ⚡ Quickstart
+## Quickstart
 
 > [!IMPORTANT]
 > **One command. Zero git clone. Zero build toolchains. Zero compile overhead.**
 
-### 🪄 One-Liner Magic (Recommended)
+### One-Liner Magic (Recommended)
 
 Paste and run on any fresh Ubuntu or Debian server:
 
@@ -63,7 +63,7 @@ The installer autonomously handles setup in seconds:
 
 <br>
 
-### 🛠️ Building From Source
+### Building From Source
 
 ```bash
 git clone https://github.com/Praveensenpai/ryoiki.git
@@ -74,7 +74,7 @@ install -Dm 755 target/release/ryoiki ~/.local/bin/ryoiki
 
 ---
 
-## 🔄 Architecture & Workflow
+## Architecture & Workflow
 
 Ryoiki acts as an autonomous nervous system for your server, coupling terminal TUI control, remote 2-way Telegram management, power safeguards, and an automated media ingestion pipeline.
 
@@ -123,24 +123,24 @@ flowchart TD
 
 ---
 
-## ✨ Features
+## Features
 
-- 🎛️ **Persistent Control Center** — An eight-tab Ratatui interface for live metrics, provisioning, battery policy, Telegram notifications, systemd services, media, updates, and local settings.
-- 🔋 **Battery Health Guardrails** — Hardware-enforced charge ceiling (via HP ACPI and sysfs) with auto-poweroff protection at custom low-battery thresholds.
-- 🖥️ **Live System Dashboard** — Real-time CPU, RAM, disk, battery gauge, AC status, charge backend, and watcher health. Probes run on background workers so navigation stays instant.
-- ☁️ **Seedr Cloud Offloader** — Instantly offloads torrents and magnets to Seedr cloud, freeing host bandwidth and avoiding duplicate downloads.
-- 🔄 **Resilient Media Streamer** — Multi-threaded chunked downloads via `seedr-dl` with exponential retry backoff, DNS fallback, and automatic connection recovery.
-- 🤖 **Autonomous AI Media Classifier** — Classifies incoming torrents via Google Gemini (`gemini-3.1-flash-lite`) with offline deterministic regex heuristics fallback, moving files straight into Jellyfin hierarchies.
-- 🧹 **Storage Auto-Pruner** — Automatically monitors storage watermark (e.g. 90% trigger down to 75% target) and purges watched media gracefully.
-- 📱 **2-Way Telegram Command Center** — Control your server from anywhere: inspect torrents, query server status, restart services, approve actions, and receive rich HTML status cards.
-- 🛡️ **Hardened Server Security** — Automated UFW firewall configuration (ports 22, 80, 443), unneeded daemon cleanup, and SSH login alerts via PAM.
-- 🌐 **Tailscale & MagicDNS** — Embedded WireGuard mesh support. Connect via `ssh user@hostname` from anywhere without static IPs, port forwarding, or NAT traversal issues.
-- 📦 **Zero-Clone Embedded Dotfiles** — Pre-configured modern templates (`.tmux.conf`, `.bash_aliases`, `starship.toml`) embedded directly into the binary with `include_str!`.
-- 🦀 **Strict Rust Standards** — Built under strict quality limits: `<400` LOC per file, `<60` LOC per function, zero production `unwrap()`/`expect()`, and zero Clippy warnings.
+- **Persistent Control Center**— An eight-tab Ratatui interface for live metrics, provisioning, battery policy, Telegram notifications, systemd services, media, updates, and local settings.
+- **Battery Health Guardrails**— Hardware-enforced charge ceiling (via HP ACPI and sysfs) with auto-poweroff protection at custom low-battery thresholds.
+- **Live System Dashboard**— Real-time CPU, RAM, disk, battery gauge, AC status, charge backend, and watcher health. Probes run on background workers so navigation stays instant.
+- **Seedr Cloud Offloader**— Instantly offloads torrents and magnets to Seedr cloud, freeing host bandwidth and avoiding duplicate downloads.
+- **Resilient Media Streamer**— Multi-threaded chunked downloads via `seedr-dl` with exponential retry backoff, DNS fallback, and automatic connection recovery.
+- **Autonomous AI Media Classifier**— Classifies incoming torrents via Google Gemini (`gemini-3.1-flash-lite`) with offline deterministic regex heuristics fallback, moving files straight into Jellyfin hierarchies.
+- **Storage Auto-Pruner**— Automatically monitors storage watermark (e.g. 90% trigger down to 75% target) and purges watched media gracefully.
+- **2-Way Telegram Command Center**— Control your server from anywhere: inspect torrents, query server status, restart services, approve actions, and receive rich HTML status cards.
+- **Hardened Server Security**— Automated UFW firewall configuration (ports 22, 80, 443), unneeded daemon cleanup, and SSH login alerts via PAM.
+- **Tailscale & MagicDNS**— Embedded WireGuard mesh support. Connect via `ssh user@hostname` from anywhere without static IPs, port forwarding, or NAT traversal issues.
+- **Zero-Clone Embedded Dotfiles**— Pre-configured modern templates (`.tmux.conf`, `.bash_aliases`, `starship.toml`) embedded directly into the binary with `include_str!`.
+- **Strict Rust Standards**— Built under strict quality limits: `<400` LOC per file, `<60` LOC per function, zero production `unwrap()`/`expect()`, and zero Clippy warnings.
 
 ---
 
-## 🧩 Provisioning Modules
+## Provisioning Modules
 
 | # | Module | Identifier | Included Components & Configuration |
 |:---:|:---|:---|:---|
@@ -161,7 +161,7 @@ flowchart TD
 
 ---
 
-## ⌨️ Control Center Keybindings
+## Control Center Keybindings
 
 | Key | Action |
 |:---:|:---|
@@ -181,9 +181,9 @@ flowchart TD
 
 ---
 
-## 🛠️ CLI Usage & Commands
+## CLI Usage & Commands
 
-### 🎛️ Control Center & Provisioning
+### Control Center & Provisioning
 ```bash
 # Open the interactive 8-tab control center
 ryoiki
@@ -210,7 +210,7 @@ ryoiki dotfiles
 ryoiki update
 ```
 
-### 📱 Telegram Bot & Notifications
+### Telegram Bot & Notifications
 ```bash
 # Start 2-way Telegram bot & embedded webhook gateway (:9119)
 ryoiki bot
@@ -234,7 +234,7 @@ ryoiki notify install-hooks
 ryoiki notify battery-watch
 ```
 
-### ☁️ Seedr Cloud & Media Pipeline
+### Seedr Cloud & Media Pipeline
 ```bash
 # Inspect active Seedr cloud caching & disk download progress
 ryoiki seedr status
@@ -263,7 +263,7 @@ ryoiki multi --dry-run
 
 ---
 
-## ⚙️ Configuration
+## Configuration
 
 ### 1. Unified Settings (`~/.config/ryoiki/settings.json`)
 
@@ -304,7 +304,7 @@ Written atomically and validated on every update:
 
 ---
 
-## 📂 Repository Layout
+## Repository Layout
 
 ```text
 ryoiki/
@@ -351,7 +351,7 @@ ryoiki/
 
 ---
 
-## 🛡️ Code Quality Standards
+## Code Quality Standards
 
 The codebase strictly enforces clean-code engineering standards validated on every pull request:
 
@@ -364,6 +364,6 @@ The codebase strictly enforces clean-code engineering standards validated on eve
 
 ---
 
-## 📜 License
+## License
 
 Distributed under the [MIT License](LICENSE).
