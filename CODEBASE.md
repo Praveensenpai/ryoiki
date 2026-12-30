@@ -1597,7 +1597,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn restore_from_cloud (pairs : & [(PathBuf , PathBuf)]) -> Result < Vec < PathBuf > >
   ```
 
-### `src/modules/torrent/history.rs` (Role: general, Lines: 207)
+### `src/modules/torrent/history.rs` (Role: general, Lines: 210)
 - **Responsibility**: Core general logic in src/modules/torrent/history.rs
 - **Imports**: use anyhow :: { Context , Result } , use serde :: { Deserialize , Serialize } , use std :: collections :: HashMap , use std :: fs , use std :: hash :: { Hash , Hasher } , use std :: io :: { Read , Seek , SeekFrom } , use std :: path :: { Path , PathBuf } , use crate :: modules :: media :: MediaInfo 
 - **Types & Enums**:
@@ -1885,7 +1885,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/notify/power/lock.rs
 - **Imports**: use anyhow :: { anyhow , Context , Result } , use std :: fs , use std :: io :: Write , use std :: path :: { Path , PathBuf } 
 
-### `src/notify/power/sensors.rs` (Role: general, Lines: 166)
+### `src/notify/power/sensors.rs` (Role: general, Lines: 172)
 - **Responsibility**: Core general logic in src/notify/power/sensors.rs
 - **Imports**: use std :: fs , use std :: path :: Path , use std :: thread , use std :: time :: Duration 
 - **Public Functions & Signatures**:

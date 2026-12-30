@@ -79,11 +79,14 @@ pub fn compute_file_signature(path: &Path) -> Result<String> {
     let n = file.read(&mut buf)?;
     buf[..n].hash(&mut hasher);
 
-    #[allow(clippy::cast_possible_wrap)]
-    if len > (sample_size as u64) * 2 {
-        let _ = file.seek(SeekFrom::End(-(sample_size as i64)));
-        let n = file.read(&mut buf)?;
-        buf[..n].hash(&mut hasher);
+    if let Ok(sample_u64) = u64::try_from(sample_size) {
+        if len > sample_u64.saturating_mul(2) {
+            if let Ok(offset) = i64::try_from(sample_size) {
+                let _ = file.seek(SeekFrom::End(-offset));
+                let n = file.read(&mut buf)?;
+                buf[..n].hash(&mut hasher);
+            }
+        }
     }
 
     Ok(format!("{:016x}", hasher.finish()))

@@ -121,12 +121,18 @@ pub fn sample_cpu_usage(previous: &mut Option<(u64, u64)>) -> Option<f64> {
         if delta_total == 0 {
             return 0.0;
         }
-        #[allow(clippy::cast_precision_loss)]
-        let value = 100.0 * (1.0 - delta_idle as f64 / delta_total as f64);
+        let value = 100.0 * (1.0 - u64_to_f64(delta_idle) / u64_to_f64(delta_total));
         value.clamp(0.0, 100.0)
     });
     *previous = Some((idle, total));
     usage
+}
+
+fn u64_to_f64(value: u64) -> f64 {
+    const TWO_POW_32: f64 = 4_294_967_296.0;
+    let hi = u32::try_from(value >> 32).unwrap_or(u32::MAX);
+    let lo = u32::try_from(value & 0xFFFF_FFFF).unwrap_or(0);
+    f64::from(hi) * TWO_POW_32 + f64::from(lo)
 }
 
 fn parse_cpu_stat() -> Option<(u64, u64)> {
